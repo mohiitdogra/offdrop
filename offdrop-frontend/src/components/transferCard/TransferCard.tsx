@@ -1,0 +1,613 @@
+import { useEffect, useState } from 'react';
+import {
+  Check,
+  ChevronDown,
+  Clock,
+  Download,
+  Layers,
+  Loader2,
+  MessageSquareText,
+  ShieldAlert,
+  Smartphone,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { formatBytes, formatRelativeDate, formatTimeLeft } from '../../lib/format';
+import type { TransferDto, TransferStatus } from '../../types/api';
+import { FileIconBadge } from '../fileIcon/FileIconBadge';
+
+interface TransferCardProps {
+  transfer: TransferDto;
+  perspective: 'inbox' | 'sent';
+  selectable?: boolean;
+  selected?: boolean;
+  onToggleSelect?: (id: string) => void;
+  onApprove?: (id: string) => Promise<void>;
+  onReject?: (id: string) => Promise<void>;
+  onCancel?: (id: string) => Promise<void>;
+  onDeleteFiles?: (transferId: string, fileIds: string[]) => Promise<void>;
+  onDownload?: (transferId: string, fileId: string, fileName: string) => Promise<void>;
+}
+
+const STATUS_META: Record<
+  TransferStatus,
+  { badge: string; dot: string; label: string }
+> = {
+  Pending: {
+    badge:
+      'bg-amber-500/10 text-amber-700 border-amber-500/30 dark:text-amber-300 dark:border-amber-500/30',
+    dot: 'bg-amber-500 dark:bg-amber-400',
+    label: 'Pending approval',
+  },
+  Approved: {
+    badge:
+      'bg-emerald-500/10 text-emerald-700 border-emerald-500/30 dark:text-emerald-300 dark:border-emerald-500/30',
+    dot: 'bg-emerald-500 dark:bg-emerald-400',
+    label: 'Approved',
+  },
+  Rejected: {
+    badge:
+      'bg-rose-500/10 text-rose-700 border-rose-500/30 dark:text-rose-300 dark:border-rose-500/30',
+    dot: 'bg-rose-500 dark:bg-rose-400',
+    label: 'Rejected',
+  },
+  Cancelled: {
+    badge:
+      'bg-zinc-200/70 text-zinc-700 border-zinc-300 dark:bg-zinc-800/90 dark:text-zinc-300 dark:border-zinc-700',
+    dot: 'bg-zinc-500 dark:bg-zinc-400',
+    label: 'Cancelled',
+  },
+  Expired: {
+    badge:
+      'bg-zinc-100 text-zinc-500 border-zinc-200 dark:bg-zinc-900 dark:text-zinc-500 dark:border-zinc-800',
+    dot: 'bg-zinc-400 dark:bg-zinc-600',
+    label: 'Expired',
+  },
+};
+
+export function TransferCard({
+  transfer,
+  perspective,
+  selectable = false,
+  selected = false,
+  onToggleSelect,
+  onApprove,
+  onReject,
+  onCancel,
+  onDeleteFiles,
+  onDownload,
+}: TransferCardProps) {
+  const [expanded, setExpanded] = useState(false);
+  const [busyAction, setBusyAction] = useState<'approve' | 'reject' | 'cancel' | 'deleteFiles' | null>(null);
+  const [confirmingAction, setConfirmingAction] = useState<'reject' | 'cancel' | 'deleteFiles' | null>(null);
+  const [selectedFileIds, setSelectedFileIds] = useState<string[]>([]);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadingBatch, setDownloadingBatch] = useState<'all' | 'selected' | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const isActive = transfer.status === 'Pending' || transfer.status === 'Approved';
+  const isSelfDrop = transfer.senderHandle === transfer.recipientHandle;
+  const canManageFiles = perspective === 'inbox' && transfer.status === 'Approved';
+
+  const bundleTitle =
+    transfer.title?.trim() ||
+    `${transfer.files.length} ${transfer.files.length === 1 ? 'file' : 'files'} bundled`;
+  const bundleDescription = transfer.description?.trim() || transfer.note?.trim() || null;
+
+  useEffect(() => {
+    if (!isActive) return;
+    const interval = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(interval);
+  }, [isActive]);
+
+  const validSelectedFileIds = selectedFileIds.filter((id) =>
+    transfer.files.some((f) => f.id === id)
+  );
+  const allFilesSelected =
+    transfer.files.length > 0 && validSelectedFileIds.length === transfer.files.length;
+
+  const counterpartyName =
+    perspective === 'inbox' ? transfer.senderDisplayName : transfer.recipientDisplayName;
+  const counterpartyHandle =
+    perspective === 'inbox' ? transfer.senderHandle : transfer.recipientHandle;
+
+  const msLeft = new Date(transfer.expiresAt).getTime() - nowMs;
+  const isUrgent = isActive && msLeft > 0 && msLeft < 2 * 60 * 60 * 1000;
+
+  const cardSurfaceClass = selected
+    ? 'border-indigo-500/60 bg-indigo-50/40 dark:bg-zinc-900/85 ring-1 ring-indigo-500/30 shadow-md shadow-indigo-500/10'
+    : perspective === 'inbox' && transfer.status === 'Pending'
+      ? 'border-amber-500/40 bg-white/95 dark:border-amber-500/35 dark:bg-zinc-900/80 shadow-md shadow-amber-500/5'
+      : perspective === 'inbox' && transfer.status === 'Approved'
+        ? 'border-emerald-500/30 bg-white/95 dark:border-emerald-500/25 dark:bg-zinc-900/70 shadow-sm shadow-zinc-200/50 dark:shadow-black/25'
+        : isActive
+          ? 'border-zinc-200/90 bg-white/90 dark:border-zinc-800/90 dark:bg-zinc-900/65 shadow-xs'
+          : 'border-zinc-200/70 bg-zinc-50/75 dark:border-zinc-800/60 dark:bg-zinc-900/35 opacity-85';
+
+  const statusMeta = STATUS_META[transfer.status];
+
+  const runAction = async (
+    action: 'approve' | 'reject' | 'cancel',
+    fn?: (id: string) => Promise<void>
+  ) => {
+    if (!fn) return;
+    setBusyAction(action);
+    try {
+      await fn(transfer.id);
+    } finally {
+      setBusyAction(null);
+      setConfirmingAction(null);
+    }
+  };
+
+  const toggleFileSelect = (fileId: string) => {
+    setConfirmingAction(null);
+    setSelectedFileIds((prev) =>
+      prev.includes(fileId) ? prev.filter((id) => id !== fileId) : [...prev, fileId]
+    );
+  };
+
+  const toggleAllFiles = () => {
+    setConfirmingAction(null);
+    setSelectedFileIds(allFilesSelected ? [] : transfer.files.map((f) => f.id));
+  };
+
+  const handleConfirmDeleteFiles = async () => {
+    if (!onDeleteFiles || validSelectedFileIds.length === 0) return;
+    setBusyAction('deleteFiles');
+    try {
+      await onDeleteFiles(transfer.id, validSelectedFileIds);
+      setSelectedFileIds([]);
+    } finally {
+      setBusyAction(null);
+      setConfirmingAction(null);
+    }
+  };
+
+  const handleDownload = async (fileId: string, fileName: string) => {
+    if (!onDownload) return;
+    setDownloadingId(fileId);
+    try {
+      await onDownload(transfer.id, fileId, fileName);
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  const downloadFileBatch = async (
+    targetFiles: typeof transfer.files,
+    mode: 'all' | 'selected'
+  ) => {
+    if (!onDownload || downloadingBatch !== null || targetFiles.length === 0) return;
+    setDownloadingBatch(mode);
+    try {
+      for (const file of targetFiles) {
+        setDownloadingId(file.id);
+        await onDownload(transfer.id, file.id, file.originalFileName);
+      }
+    } finally {
+      setDownloadingId(null);
+      setDownloadingBatch(null);
+    }
+  };
+
+  const handleDownloadSelected = () => {
+    const selectedFiles = transfer.files.filter((f) => validSelectedFileIds.includes(f.id));
+    return downloadFileBatch(selectedFiles, 'selected');
+  };
+
+  const handleDownloadAll = () => downloadFileBatch(transfer.files, 'all');
+
+  return (
+    <article
+      className={`animate-fade-in rounded-2xl border p-4 sm:p-5 space-y-3.5 transition ${cardSurfaceClass}`}
+    >
+      {/* Collapsed Header Row */}
+      <div className="flex items-start gap-3">
+        {selectable && (
+          <div className="pt-1.5 shrink-0">
+            <input
+              type="checkbox"
+              checked={selected}
+              onChange={() => onToggleSelect?.(transfer.id)}
+              aria-label={`Select bundle ${bundleTitle}`}
+              className="h-4 w-4 rounded border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-indigo-600 dark:text-indigo-500 accent-indigo-600 dark:accent-indigo-500 cursor-pointer"
+            />
+          </div>
+        )}
+
+        <div className="flex-1 min-w-0">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => setExpanded((prev) => !prev)}
+              className="flex-1 flex items-start gap-3 min-w-0 text-left group cursor-pointer"
+            >
+              <div
+                aria-hidden="true"
+                className={`h-9 w-9 rounded-xl border flex items-center justify-center shrink-0 transition ${
+                  isSelfDrop
+                    ? 'border-indigo-500/30 bg-indigo-500/12 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300'
+                    : 'border-zinc-200 bg-zinc-50 text-zinc-600 group-hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:group-hover:border-zinc-700'
+                }`}
+              >
+                <Layers className="h-4 w-4" />
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm sm:text-base font-semibold text-zinc-900 group-hover:text-indigo-600 dark:text-zinc-100 dark:group-hover:text-white truncate transition-colors">
+                    {bundleTitle}
+                  </h3>
+                  <span className="inline-flex items-center rounded-md border border-zinc-200 bg-zinc-100/80 dark:border-zinc-800 dark:bg-zinc-950/80 px-2 py-0.5 text-[11px] font-mono font-medium text-zinc-600 dark:text-zinc-300 tabular-nums shrink-0">
+                    {transfer.files.length} {transfer.files.length === 1 ? 'file' : 'files'} ·{' '}
+                    {formatBytes(transfer.totalSizeBytes)}
+                  </span>
+                  {isSelfDrop && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/25 bg-indigo-500/10 px-2 py-0.5 text-[10px] font-medium text-indigo-600 dark:text-indigo-300 shrink-0">
+                      <Smartphone className="h-2.5 w-2.5" />
+                      Self-drop
+                    </span>
+                  )}
+                </div>
+
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                  <span className="text-zinc-400 dark:text-zinc-500">
+                    {perspective === 'inbox' ? 'From' : 'To'}
+                  </span>
+                  <span className="text-zinc-800 dark:text-zinc-200 font-medium">
+                    {counterpartyName}
+                  </span>
+                  <span className="font-mono text-zinc-500">@{counterpartyHandle}</span>
+                  <span className="text-zinc-300 dark:text-zinc-600">·</span>
+                  <span className="text-zinc-500">{formatRelativeDate(transfer.createdAt)}</span>
+                </p>
+              </div>
+            </button>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0 pl-12 sm:pl-0">
+              {isActive && (
+                <span
+                  className={`inline-flex items-center gap-1.5 text-xs font-mono rounded-lg border px-2.5 py-1 tabular-nums ${
+                    isUrgent
+                      ? 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                      : 'border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950/90 dark:text-zinc-300'
+                  }`}
+                >
+                  <Clock
+                    className={`h-3.5 w-3.5 ${
+                      isUrgent ? 'text-rose-500 dark:text-rose-400' : 'text-zinc-400 dark:text-zinc-500'
+                    }`}
+                  />
+                  <span>{formatTimeLeft(transfer.expiresAt)}</span>
+                </span>
+              )}
+
+              <span
+                className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg border ${statusMeta.badge}`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${statusMeta.dot}`} />
+                <span>{statusMeta.label}</span>
+              </span>
+
+              <button
+                type="button"
+                aria-expanded={expanded}
+                onClick={() => setExpanded((prev) => !prev)}
+                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:border-zinc-300 text-zinc-700 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950/80 dark:hover:border-zinc-700 dark:text-zinc-300 dark:hover:text-white px-2.5 py-1 text-xs font-medium transition cursor-pointer"
+              >
+                <span>{expanded ? 'Hide' : 'Open'}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                    expanded ? 'rotate-180 text-indigo-600 dark:text-indigo-300' : ''
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Smooth Collapsible Expanded Content */}
+      <div
+        className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+          expanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+        }`}
+      >
+        <div className="overflow-hidden">
+          {expanded && (
+            <div className="space-y-3 pt-1">
+              {bundleDescription && (
+                <div className="flex items-start gap-2.5 text-sm text-zinc-700 dark:text-zinc-200 bg-zinc-50/90 dark:bg-zinc-950/75 border border-zinc-200/80 dark:border-zinc-800/80 rounded-xl px-3.5 py-2.5">
+                  <MessageSquareText className="h-4 w-4 text-zinc-400 dark:text-zinc-500 shrink-0 mt-0.5" />
+                  <p className="leading-relaxed break-words">{bundleDescription}</p>
+                </div>
+              )}
+
+              {/* File Management Bar (Approved Inbox Drops) */}
+              {canManageFiles && transfer.files.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                  <label className="inline-flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={allFilesSelected}
+                      onChange={toggleAllFiles}
+                      className="h-3.5 w-3.5 rounded border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-indigo-600 dark:text-indigo-500 accent-indigo-600 dark:accent-indigo-500 cursor-pointer"
+                    />
+                    <span>
+                      {validSelectedFileIds.length > 0
+                        ? `${validSelectedFileIds.length} of ${transfer.files.length} selected`
+                        : 'Select files'}
+                    </span>
+                  </label>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {validSelectedFileIds.length > 0 &&
+                      (confirmingAction === 'deleteFiles' ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <span className="text-[11px] text-rose-600 dark:text-rose-300 mr-1">
+                            {validSelectedFileIds.length === transfer.files.length
+                              ? 'Deletes all files & closes bundle'
+                              : `Delete ${validSelectedFileIds.length} file(s)?`}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={busyAction !== null}
+                            onClick={() => setConfirmingAction(null)}
+                            className="rounded-lg border border-zinc-200 bg-white hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-zinc-700 px-2.5 py-1 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyAction !== null}
+                            onClick={handleConfirmDeleteFiles}
+                            className="inline-flex items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 px-2.5 py-1 text-xs font-medium text-white transition cursor-pointer"
+                          >
+                            {busyAction === 'deleteFiles' ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-3 w-3" />
+                            )}
+                            <span>Confirm delete</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            disabled={
+                              busyAction !== null ||
+                              downloadingBatch !== null ||
+                              downloadingId !== null
+                            }
+                            onClick={handleDownloadSelected}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/35 bg-indigo-500/12 hover:bg-indigo-500/20 disabled:opacity-50 px-2.5 py-1 text-xs font-medium text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-200 transition cursor-pointer"
+                          >
+                            {downloadingBatch === 'selected' ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Download className="h-3.5 w-3.5" />
+                            )}
+                            <span>
+                              {downloadingBatch === 'selected'
+                                ? 'Downloading...'
+                                : `Download selected (${validSelectedFileIds.length})`}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={busyAction !== null || downloadingBatch !== null}
+                            onClick={() => setConfirmingAction('deleteFiles')}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 disabled:opacity-50 px-2.5 py-1 text-xs font-medium text-rose-700 dark:text-rose-300 transition cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>Delete selected ({validSelectedFileIds.length})</span>
+                          </button>
+                        </>
+                      ))}
+
+                    {transfer.files.length > 1 && validSelectedFileIds.length === 0 && (
+                      <button
+                        type="button"
+                        disabled={downloadingBatch !== null || downloadingId !== null}
+                        onClick={handleDownloadAll}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/20 disabled:opacity-50 px-2.5 py-1 text-xs font-medium text-indigo-700 dark:text-indigo-200 transition cursor-pointer"
+                      >
+                        {downloadingBatch === 'all' ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                        <span>{downloadingBatch === 'all' ? 'Downloading...' : 'Download all'}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Individual File Rows */}
+              <ul className="divide-y divide-zinc-200/70 dark:divide-zinc-800/70 rounded-xl border border-zinc-200/80 bg-zinc-50/70 dark:border-zinc-800/80 dark:bg-zinc-950/60">
+                {transfer.files.map((file) => {
+                  const fileChecked = validSelectedFileIds.includes(file.id);
+                  return (
+                    <li
+                      key={file.id}
+                      className={`flex items-center justify-between gap-3 px-3.5 py-2.5 transition ${
+                        fileChecked ? 'bg-indigo-500/8 dark:bg-indigo-500/5' : ''
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {canManageFiles && (
+                          <input
+                            type="checkbox"
+                            checked={fileChecked}
+                            onChange={() => toggleFileSelect(file.id)}
+                            aria-label={`Select file ${file.originalFileName}`}
+                            className="h-3.5 w-3.5 rounded border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-indigo-600 dark:text-indigo-500 accent-indigo-600 dark:accent-indigo-500 cursor-pointer shrink-0"
+                          />
+                        )}
+                        <FileIconBadge
+                          fileName={file.originalFileName}
+                          mimeType={file.contentType}
+                        />
+                        <div className="min-w-0">
+                          <p className="text-sm text-zinc-800 dark:text-zinc-200 truncate">
+                            {file.originalFileName}
+                          </p>
+                          <p className="text-xs font-mono text-zinc-500 tabular-nums">
+                            {formatBytes(file.fileSizeBytes)}
+                            {file.downloadCount > 0 && (
+                              <span className="text-zinc-600 dark:text-zinc-400">
+                                {' '}
+                                · Downloaded {file.downloadCount}×
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                      </div>
+
+                      {canManageFiles && (
+                        <button
+                          type="button"
+                          disabled={downloadingId === file.id || downloadingBatch !== null}
+                          onClick={() => handleDownload(file.id, file.originalFileName)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/20 disabled:opacity-50 px-3 py-1.5 text-xs font-medium text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-200 transition shrink-0 cursor-pointer"
+                        >
+                          {downloadingId === file.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Download className="h-3.5 w-3.5" />
+                          )}
+                          <span>Download</span>
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Consent Gate Action Bar (Inbox Pending) */}
+      {perspective === 'inbox' && transfer.status === 'Pending' && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2.5 border-t border-zinc-200/80 dark:border-zinc-800/70">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 flex items-start gap-1.5">
+            <ShieldAlert className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400 shrink-0 mt-0.5" />
+            <span>
+              {confirmingAction === 'reject'
+                ? 'Rejecting permanently purges these files from server storage.'
+                : 'Approve to unlock downloads for 24 hours, or reject to purge files.'}
+            </span>
+          </p>
+
+          <div className="flex items-center justify-end gap-2 shrink-0">
+            {confirmingAction === 'reject' ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => setConfirmingAction(null)}
+                  className="rounded-xl border border-zinc-200 bg-white hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition cursor-pointer"
+                >
+                  Keep
+                </button>
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => runAction('reject', onReject)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 px-3.5 py-2 text-xs font-medium text-white transition cursor-pointer"
+                >
+                  {busyAction === 'reject' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" />
+                  )}
+                  <span>Confirm reject</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => setConfirmingAction('reject')}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-700 dark:border-zinc-800 dark:bg-zinc-950/60 dark:hover:text-rose-300 disabled:opacity-50 px-3.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>Reject</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => runAction('approve', onApprove)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 px-4 py-2 text-xs font-medium text-white shadow-sm shadow-emerald-600/20 transition cursor-pointer"
+                >
+                  {busyAction === 'approve' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Check className="h-3.5 w-3.5" />
+                  )}
+                  <span>Approve</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Sender Control Bar (Sent Pending) */}
+      {perspective === 'sent' && transfer.status === 'Pending' && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2.5 border-t border-zinc-200/80 dark:border-zinc-800/70">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            {confirmingAction === 'cancel'
+              ? 'Cancelling permanently deletes these files before the recipient sees them.'
+              : 'Waiting for recipient approval. You can cancel and purge anytime.'}
+          </p>
+
+          <div className="flex items-center justify-end gap-2 shrink-0">
+            {confirmingAction === 'cancel' ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => setConfirmingAction(null)}
+                  className="rounded-xl border border-zinc-200 bg-white hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition cursor-pointer"
+                >
+                  Keep
+                </button>
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => runAction('cancel', onCancel)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 px-3.5 py-2 text-xs font-medium text-white transition cursor-pointer"
+                >
+                  {busyAction === 'cancel' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" />
+                  )}
+                  <span>Confirm cancel</span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => setConfirmingAction('cancel')}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-700 dark:border-zinc-800 dark:bg-zinc-950/60 dark:hover:text-rose-300 disabled:opacity-50 px-3.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition shrink-0 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Cancel Drop</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}

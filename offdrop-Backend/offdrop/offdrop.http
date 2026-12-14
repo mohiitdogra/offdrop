@@ -1,0 +1,6 @@
+@offdrop_HostAddress = http://localhost:5177
+
+GET {{offdrop_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

@@ -1,0 +1,226 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    min-height: 100%;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  #root {
+    min-height: 100svh;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  /* Crisp Daylight canvas backdrop */
+  :root {
+    --dot-lit: rgba(79, 70, 229, 0.78);
+    --lamp-glow: rgba(99, 102, 241, 0.13);
+  }
+
+  html.dark {
+    --dot-lit: rgba(129, 140, 248, 0.9);
+    --lamp-glow: rgba(99, 102, 241, 0.17);
+  }
+
+  body {
+    background-image:
+      radial-gradient(ellipse 75% 45% at 50% -10%, rgba(99, 102, 241, 0.08), transparent),
+      radial-gradient(ellipse 55% 35% at 90% 105%, rgba(16, 185, 129, 0.06), transparent);
+    background-attachment: fixed;
+  }
+
+  /* Dark Obsidian canvas backdrop */
+  html.dark body {
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -15%, rgba(99, 102, 241, 0.14), transparent),
+      radial-gradient(ellipse 60% 40% at 88% 102%, rgba(16, 185, 129, 0.07), transparent);
+  }
+
+  *:focus-visible {
+    outline: 2px solid rgba(99, 102, 241, 0.75);
+    outline-offset: 2px;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes dropArrow {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
+
+@keyframes dashFlow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+@keyframes pulseRing {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes clockSweep {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes checkDraw {
+  0%,
+  15% {
+    stroke-dashoffset: 16;
+    opacity: 0.4;
+  }
+  45%,
+  85% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 16;
+    opacity: 0.4;
+  }
+}
+
+@keyframes packetHop {
+  0%,
+  100% {
+    transform: translate(0px, 0px) scale(0.85);
+    opacity: 0.2;
+  }
+  40% {
+    transform: translate(6px, -4px) scale(1.1);
+    opacity: 1;
+  }
+  75% {
+    transform: translate(11px, 2px) scale(0.95);
+    opacity: 0.9;
+  }
+}
+
+@keyframes packetGlide {
+  0% {
+    transform: translateX(-14px);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(18px);
+    opacity: 0;
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-float-slow {
+  animation: floatSlow 4.5s ease-in-out infinite;
+}
+
+.animate-drop-arrow {
+  animation: dropArrow 2.2s ease-in-out infinite;
+}
+
+.animate-dash-flow {
+  animation: dashFlow 1.6s linear infinite;
+}
+
+.animate-pulse-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulseRing 2.8s ease-in-out infinite;
+}
+
+.animate-clock-sweep {
+  transform-box: view-box;
+  transform-origin: 14px 14px;
+  animation: clockSweep 8s linear infinite;
+}
+
+.animate-check-draw {
+  stroke-dasharray: 16;
+  animation: checkDraw 3.4s ease-in-out infinite;
+}
+
+.animate-packet-hop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: packetHop 2.6s ease-in-out infinite;
+}
+
+.animate-packet-glide {
+  animation: packetGlide 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in,
+  .animate-float-slow,
+  .animate-drop-arrow,
+  .animate-dash-flow,
+  .animate-pulse-ring,
+  .animate-clock-sweep,
+  .animate-check-draw,
+  .animate-packet-hop,
+  .animate-packet-glide {
+    animation: none !important;
+  }
+}
