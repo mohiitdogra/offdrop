@@ -29,7 +29,7 @@
     font-family: var(--font-display);
   }
 
-  /* Crisp Daylight canvas backdrop */
+  /* Dot mesh accent tokens & clean accessible focus ring */
   :root {
     --dot-lit: rgba(79, 70, 229, 0.78);
     --lamp-glow: rgba(99, 102, 241, 0.13);
@@ -40,22 +40,8 @@
     --lamp-glow: rgba(99, 102, 241, 0.17);
   }
 
-  body {
-    background-image:
-      radial-gradient(ellipse 75% 45% at 50% -10%, rgba(99, 102, 241, 0.08), transparent),
-      radial-gradient(ellipse 55% 35% at 90% 105%, rgba(16, 185, 129, 0.06), transparent);
-    background-attachment: fixed;
-  }
-
-  /* Dark Obsidian canvas backdrop */
-  html.dark body {
-    background-image:
-      radial-gradient(ellipse 80% 50% at 50% -15%, rgba(99, 102, 241, 0.14), transparent),
-      radial-gradient(ellipse 60% 40% at 88% 102%, rgba(16, 185, 129, 0.07), transparent);
-  }
-
   *:focus-visible {
-    outline: 2px solid rgba(99, 102, 241, 0.75);
+    outline: 2px solid rgba(113, 113, 122, 0.75);
     outline-offset: 2px;
   }
 }

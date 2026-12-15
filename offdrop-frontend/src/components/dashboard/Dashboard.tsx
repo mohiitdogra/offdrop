@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowUpFromLine,
   CheckCircle2,
+  Inbox,
   Loader2,
   PanelLeftOpen,
   RefreshCw,
+  Send,
   Trash2,
-  Upload,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -14,10 +16,10 @@ import { api } from '../../lib/api';
 import type { TransferDto } from '../../types/api';
 import { BulkSelectionBar } from '../bulkSelectionBar/BulkSelectionBar';
 import { CreatorPanel } from '../creatorPanel/CreatorPanel';
-import { EmptyStateArt } from '../motion/EmptyStateArt';
 import { SendDropPanel } from '../sendDropPanel/SendDropPanel';
 import { Sidebar, type DashboardTab } from '../sidebar/Sidebar';
 import { SupportPanel } from '../supportPanel/SupportPanel';
+import { ThemeToggle } from '../themeToggle/ThemeToggle';
 import { TransferCard } from '../transferCard/TransferCard';
 
 const SIDEBAR_KEY = 'offdrop_sidebar_collapsed';
@@ -89,8 +91,24 @@ export function Dashboard() {
   );
 
   useEffect(() => {
-    fetchAll();
-  }, [fetchAll]);
+    let active = true;
+    Promise.all([api.transfers.inbox(), api.transfers.sent()])
+      .then(([inboxData, sentData]) => {
+        if (!active) return;
+        setInbox(inboxData);
+        setSent(sentData);
+      })
+      .catch((err) => {
+        if (!active) return;
+        showBanner('err', err instanceof Error ? err.message : 'Failed to load transfers');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [showBanner]);
 
   const copyHandle = async () => {
     if (!user) return;
@@ -330,35 +348,36 @@ export function Dashboard() {
       title: 'Inbox',
       subtitle:
         pendingCount > 0
-          ? `${pendingCount} ${pendingCount === 1 ? 'bundle awaits' : 'bundles await'} your consent`
+          ? `${pendingCount} pending ${pendingCount === 1 ? 'bundle' : 'bundles'} for review`
           : approvedInbox.length > 0
-            ? `${approvedInbox.length} ${approvedInbox.length === 1 ? 'bundle' : 'bundles'} ready to download`
-            : 'Review incoming drops before unlocking',
+            ? `${approvedInbox.length} ready to download`
+            : 'Incoming consent-gated drops',
     },
     send: {
       title: 'Send Drop',
-      subtitle: 'Bundle up to 5 files (50 MB max) to any @handle',
+      subtitle: 'Up to 5 files (50 MB max) to any @handle',
     },
     sent: {
       title: 'Sent',
       subtitle:
         activeSentCount > 0
           ? `${activeSentCount} active outgoing ${activeSentCount === 1 ? 'drop' : 'drops'}`
-          : 'Track statuses or clean up finished history',
+          : 'Outgoing drops and history',
     },
     support: {
       title: 'Support',
-      subtitle: 'Get help or reach us at offdropdev@gmail.com',
+      subtitle: 'Help & offdropdev@gmail.com',
     },
     creator: {
       title: 'Creator',
-      subtitle: 'About Mohit · mohsplace.vercel.app',
+      subtitle: 'Mohit · mohsplace.vercel.app',
     },
   };
 
+  const showTransferControls = tab === 'inbox' || tab === 'sent';
+
   return (
-    <div className="min-h-screen flex">
-      {/* Expandable / Squashable Left Side Panel */}
+    <div className="min-h-screen flex bg-[#FAFAFA] dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100">
       <Sidebar
         tab={tab}
         onSelectTab={setTab}
@@ -372,359 +391,396 @@ export function Dashboard() {
         onLogout={logout}
         loading={loading}
         pendingCount={pendingCount}
-        approvedCount={approvedInbox.length}
-        activeSentCount={activeSentCount}
         totalSentCount={sent.length}
       />
 
-      {/* Right Workspace Column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Context Header */}
-        <header className="sticky top-0 z-20 border-b border-zinc-200/80 bg-white/80 dark:border-zinc-800/80 dark:bg-[#07070b]/85 backdrop-blur-md transition-colors">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        {/* Minimal Sticky Top Header */}
+        <header className="sticky top-0 z-20 h-14 border-b border-zinc-200/85 bg-[#FAFAFA]/92 dark:border-zinc-800/80 dark:bg-[#09090B]/92 backdrop-blur-xs transition-colors">
+          <div className="max-w-4xl mx-auto px-4 sm:px-8 h-full flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileSidebarOpen(true)}
-                aria-label="Open navigation panel"
-                className="md:hidden p-2 rounded-xl border border-zinc-200 bg-white hover:border-zinc-300 text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 transition cursor-pointer shrink-0"
+                aria-label="Open navigation menu"
+                className="md:hidden p-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 transition cursor-pointer shrink-0"
               >
                 <PanelLeftOpen className="h-4 w-4" />
               </button>
 
-              <div className="min-w-0">
-                <h1 className="font-display text-base sm:text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-50 truncate leading-tight">
+              <div className="flex items-baseline gap-2.5 min-w-0">
+                <h1 className="font-display text-[15px] sm:text-base font-semibold tracking-tight text-zinc-950 dark:text-zinc-50 truncate">
                   {sectionMeta[tab].title}
                 </h1>
-                <p className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 truncate leading-tight">
+                <span className="hidden sm:inline text-xs text-zinc-500 dark:text-zinc-400 truncate">
                   {sectionMeta[tab].subtitle}
-                </p>
+                </span>
               </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {tab !== 'send' && tab !== 'support' && tab !== 'creator' && (
-                <button
-                  type="button"
-                  onClick={() => setTab('send')}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400 px-3 py-1.5 text-xs font-medium text-white shadow-xs shadow-indigo-500/20 transition cursor-pointer"
-                >
-                  <Upload className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Send Drop</span>
-                </button>
-              )}
+              <ThemeToggle variant="segmented" />
 
-              <button
-                type="button"
-                onClick={() => fetchAll(true)}
-                disabled={refreshing}
-                title="Refresh transfers"
-                aria-label="Refresh transfers"
-                className="inline-flex items-center gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-xl border border-zinc-200 bg-white/90 hover:border-zinc-300 text-zinc-600 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900/90 dark:hover:border-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-100 disabled:opacity-50 transition cursor-pointer"
-              >
-                <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
-                <span className="hidden sm:inline text-xs font-medium">Refresh</span>
-              </button>
+              {showTransferControls && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => fetchAll(true)}
+                    disabled={refreshing}
+                    title="Refresh transfers"
+                    aria-label="Refresh transfers"
+                    className="inline-flex items-center justify-center h-8 w-8 sm:w-auto sm:px-2.5 gap-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-600 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 disabled:opacity-50 transition cursor-pointer"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                    <span className="hidden sm:inline text-xs font-medium">Refresh</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTab('send')}
+                    className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-[#0A0A0E] hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-[#09090B] px-3 text-xs font-medium transition cursor-pointer"
+                  >
+                    <ArrowUpFromLine className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Send Drop</span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </header>
 
-        {/* Main Content */}
-        <main className="max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 flex-1">
-
-        {/* Dismissible Feedback Banner */}
-        {banner && (
-          <div
-            role="status"
-            className={`animate-fade-in flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
-              banner.type === 'ok'
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
-                : 'border-rose-500/30 bg-rose-500/10 text-rose-800 dark:text-rose-200'
-            }`}
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              {banner.type === 'ok' ? (
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              ) : (
-                <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
-              )}
-              <span className="text-xs sm:text-sm">{banner.text}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setBanner(null)}
-              aria-label="Dismiss message"
-              className="p-1 rounded-lg opacity-70 hover:opacity-100 transition cursor-pointer shrink-0"
+        {/* Main Workspace Canvas */}
+        <main className="max-w-4xl w-full mx-auto px-4 sm:px-8 py-6 sm:py-8 space-y-6 flex-1">
+          {banner && (
+            <div
+              role="status"
+              aria-live="polite"
+              className={`animate-fade-in flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs sm:text-[13px] ${
+                banner.type === 'ok'
+                  ? 'border-emerald-500/30 bg-emerald-500/8 text-emerald-800 dark:text-emerald-200'
+                  : 'border-rose-500/30 bg-rose-500/8 text-rose-800 dark:text-rose-200'
+              }`}
             >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        )}
-
-        {/* Tab Panels */}
-        {tab === 'send' && user && (
-          <SendDropPanel currentHandle={user.handle} onSuccess={handleDropCreated} />
-        )}
-
-        {tab === 'support' && <SupportPanel userHandle={user?.handle} />}
-
-        {tab === 'creator' && <CreatorPanel userHandle={user?.handle} />}
-
-        {tab === 'inbox' && (
-          <div className="space-y-6">
-            {loading ? (
-              <div className="flex items-center justify-center py-20 text-zinc-500 text-sm">
-                <Loader2 className="h-5 w-5 animate-spin mr-2 text-indigo-500 dark:text-indigo-400" />
-                Loading inbox...
-              </div>
-            ) : inbox.length === 0 ? (
-              <div className="animate-fade-in rounded-2xl border border-zinc-200/80 bg-white/80 dark:border-zinc-800/80 dark:bg-zinc-900/35 px-4 py-12 text-center space-y-3 shadow-xs">
-                <EmptyStateArt variant="inbox" />
-                <div>
-                  <p className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                    Your inbox is clear
-                  </p>
-                  <p className="text-xs text-zinc-500 mt-1 max-w-xs mx-auto leading-relaxed">
-                    Share{' '}
-                    <span className="font-mono text-zinc-800 dark:text-zinc-200 font-medium">
-                      @{user?.handle}
-                    </span>{' '}
-                    to receive drops, or send files to yourself across devices.
-                  </p>
-                </div>
-                <div className="pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setTab('send')}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/15 px-4 py-2 text-xs font-medium text-indigo-600 dark:text-indigo-300 transition cursor-pointer"
-                  >
-                    <Upload className="h-3.5 w-3.5" />
-                    <span>Send a drop</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <>
-                {pendingInbox.length > 0 && (
-                  <section className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="text-xs font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-300/90">
-                        Needs Decision ({pendingInbox.length})
-                      </h2>
-
-                      {pendingInbox.length > 1 ? (
-                        confirmRejectAll ? (
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={rejectingAll}
-                              onClick={() => setConfirmRejectAll(false)}
-                              className="rounded-lg border border-zinc-200 bg-white hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-zinc-700 px-2.5 py-1 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              disabled={rejectingAll}
-                              onClick={handleRejectAll}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 px-3 py-1 text-xs font-medium text-white transition cursor-pointer"
-                            >
-                              {rejectingAll ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                <Trash2 className="h-3.5 w-3.5" />
-                              )}
-                              <span>Confirm reject all ({pendingInbox.length})</span>
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmRejectAll(true)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-700 dark:border-zinc-800 dark:bg-zinc-900/80 dark:hover:text-rose-300 px-2.5 py-1 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition cursor-pointer"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                            <span>Reject all</span>
-                          </button>
-                        )
-                      ) : (
-                        <span className="text-[11px] text-zinc-500">
-                          Approve or reject before expiry
-                        </span>
-                      )}
-                    </div>
-                    <div className="space-y-3">
-                      {pendingInbox.map((transfer) => (
-                        <TransferCard
-                          key={transfer.id}
-                          transfer={transfer}
-                          perspective="inbox"
-                          onApprove={handleApprove}
-                          onReject={handleReject}
-                          onDownload={handleDownload}
-                        />
-                      ))}
-                    </div>
-                  </section>
-                )}
-
-                {approvedInbox.length > 0 && (
-                  <section className="space-y-3">
-                    <BulkSelectionBar
-                      totalCount={approvedInbox.length}
-                      selectedCount={validSelectedBundleIds.length}
-                      allSelected={allApprovedSelected}
-                      someSelected={someApprovedSelected}
-                      onToggleSelectAll={toggleSelectAllApproved}
-                      confirmingDelete={confirmDeleteBundles}
-                      deleting={deletingBundles}
-                      onRequestDelete={() => setConfirmDeleteBundles(true)}
-                      onCancelDelete={() => setConfirmDeleteBundles(false)}
-                      onConfirmDelete={handleDeleteBundles}
-                      selectAllLabel="Select all bundles"
-                      titleBadge={
-                        <h2 className="text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-300/90">
-                          Ready to Download ({approvedInbox.length})
-                        </h2>
-                      }
-                      idleHint="Available for 24h after approval"
-                    />
-
-                    <div className="space-y-3">
-                      {approvedInbox.map((transfer) => (
-                        <TransferCard
-                          key={transfer.id}
-                          transfer={transfer}
-                          perspective="inbox"
-                          selectable
-                          selected={validSelectedBundleIds.includes(transfer.id)}
-                          onToggleSelect={toggleSelectBundle}
-                          onApprove={handleApprove}
-                          onReject={handleReject}
-                          onDeleteFiles={handleDeleteFiles}
-                          onDownload={handleDownload}
-                        />
-                      ))}
-                    </div>
-                  </section>
-                )}
-              </>
-            )}
-          </div>
-        )}
-
-        {tab === 'sent' && (
-          <div className="space-y-4">
-            {loading ? (
-              <div className="flex items-center justify-center py-20 text-zinc-500 text-sm">
-                <Loader2 className="h-5 w-5 animate-spin mr-2 text-indigo-500 dark:text-indigo-400" />
-                Loading sent drops...
-              </div>
-            ) : sent.length === 0 ? (
-              <div className="animate-fade-in rounded-2xl border border-zinc-200/80 bg-white/80 dark:border-zinc-800/80 dark:bg-zinc-900/35 px-4 py-12 text-center space-y-3 shadow-xs">
-                <EmptyStateArt variant="sent" />
-                <div>
-                  <p className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                    No sent drops yet
-                  </p>
-                  <p className="text-xs text-zinc-500 mt-1">
-                    Send files to any @handle or drop to yourself across devices.
-                  </p>
-                </div>
-                <div className="pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setTab('send')}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/15 px-4 py-2 text-xs font-medium text-indigo-600 dark:text-indigo-300 transition cursor-pointer"
-                  >
-                    <Upload className="h-3.5 w-3.5" />
-                    <span>Send Drop</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {(
-                    [
-                      { id: 'all', label: `All (${sent.length})` },
-                      {
-                        id: 'Pending',
-                        label: `Pending (${sent.filter((t) => t.status === 'Pending').length})`,
-                      },
-                      {
-                        id: 'Approved',
-                        label: `Approved (${sent.filter((t) => t.status === 'Approved').length})`,
-                      },
-                      {
-                        id: 'history',
-                        label: `History (${sent.filter(isSentHistoryItem).length})`,
-                      },
-                    ] as const
-                  ).map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setConfirmDeleteSent(false);
-                        setSentFilter(item.id);
-                      }}
-                      className={`rounded-lg border px-3 py-1 text-xs font-medium transition cursor-pointer ${
-                        sentFilter === item.id
-                          ? 'border-indigo-500/40 bg-indigo-500/12 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-200'
-                          : 'border-zinc-200 bg-white/80 text-zinc-600 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-400 dark:hover:text-zinc-200'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-
-                {selectableSent.length > 0 && (
-                  <BulkSelectionBar
-                    totalCount={selectableSent.length}
-                    selectedCount={validSelectedSentIds.length}
-                    allSelected={allSentSelected}
-                    someSelected={someSentSelected}
-                    onToggleSelectAll={toggleSelectAllSent}
-                    confirmingDelete={confirmDeleteSent}
-                    deleting={deletingSent}
-                    onRequestDelete={() => setConfirmDeleteSent(true)}
-                    onCancelDelete={() => setConfirmDeleteSent(false)}
-                    onConfirmDelete={handleDeleteSentHistory}
-                    selectAllLabel="Select all history"
-                    titleBadge={
-                      <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                        History ({selectableSent.length})
-                      </h2>
-                    }
-                    idleHint="Delete finished drops to free database space"
-                  />
-                )}
-
-                {filteredSent.length === 0 ? (
-                  <div className="rounded-2xl border border-zinc-200/80 bg-white/60 dark:border-zinc-800/70 dark:bg-zinc-900/30 py-10 text-center text-xs text-zinc-500">
-                    No sent drops match this filter.
-                  </div>
+              <div className="flex items-center gap-2 min-w-0">
+                {banner.type === 'ok' ? (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 ) : (
-                  <div className="space-y-3">
-                    {filteredSent.map((transfer) => (
-                      <TransferCard
-                        key={transfer.id}
-                        transfer={transfer}
-                        perspective="sent"
-                        selectable={isSentHistoryItem(transfer)}
-                        selected={validSelectedSentIds.includes(transfer.id)}
-                        onToggleSelect={toggleSelectSent}
-                        onCancel={handleCancel}
-                      />
-                    ))}
-                  </div>
+                  <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
                 )}
-              </>
-            )}
-          </div>
-        )}
+                <span>{banner.text}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBanner(null)}
+                aria-label="Dismiss message"
+                className="p-1 rounded-md opacity-70 hover:opacity-100 transition cursor-pointer shrink-0"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {tab === 'send' && user && (
+            <SendDropPanel currentHandle={user.handle} onSuccess={handleDropCreated} />
+          )}
+
+          {tab === 'support' && <SupportPanel userHandle={user?.handle} />}
+
+          {tab === 'creator' && <CreatorPanel userHandle={user?.handle} />}
+
+          {tab === 'inbox' && (
+            <div className="space-y-7">
+              {loading ? (
+                <div className="flex items-center justify-center py-20 text-zinc-500 text-xs">
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  Loading inbox...
+                </div>
+              ) : inbox.length === 0 ? (
+                <div className="animate-fade-in rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 bg-white/60 dark:bg-[#111114]/60 px-6 py-14 text-center space-y-3">
+                  <div className="h-10 w-10 mx-auto rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 flex items-center justify-center text-zinc-400 dark:text-zinc-500">
+                    <Inbox className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                      Your inbox is clear
+                    </p>
+                    <p className="text-xs text-zinc-500 mt-1 max-w-xs mx-auto leading-relaxed">
+                      Share{' '}
+                      <button
+                        type="button"
+                        onClick={copyHandle}
+                        className="font-mono text-zinc-800 dark:text-zinc-200 hover:underline cursor-pointer"
+                      >
+                        @{user?.handle}
+                      </button>{' '}
+                      to receive drops, or send files to yourself across devices.
+                    </p>
+                  </div>
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setTab('send')}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0A0A0E] hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-[#09090B] px-3.5 py-2 text-xs font-medium transition cursor-pointer"
+                    >
+                      <ArrowUpFromLine className="h-3.5 w-3.5" />
+                      <span>Send a drop</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {pendingInbox.length > 0 && (
+                    <section className="space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                          <h2 className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                            Pending approval
+                          </h2>
+                          <span className="font-mono text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums">
+                            {pendingInbox.length}
+                          </span>
+                        </div>
+
+                        {pendingInbox.length > 1 ? (
+                          confirmRejectAll ? (
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={rejectingAll}
+                                onClick={() => setConfirmRejectAll(false)}
+                                className="rounded-md border border-zinc-200 bg-white hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                disabled={rejectingAll}
+                                onClick={handleRejectAll}
+                                className="inline-flex items-center gap-1.5 rounded-md bg-rose-600 hover:bg-rose-500 disabled:opacity-50 px-2.5 py-1 text-xs font-medium text-white transition cursor-pointer"
+                              >
+                                {rejectingAll ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Trash2 className="h-3 w-3" />
+                                )}
+                                <span>Reject all ({pendingInbox.length})</span>
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRejectAll(true)}
+                              className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white hover:border-rose-500/40 hover:text-rose-600 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-rose-500/40 dark:hover:text-rose-400 px-2.5 py-1 text-xs font-medium text-zinc-600 dark:text-zinc-400 transition cursor-pointer"
+                            >
+                              <X className="h-3 w-3" />
+                              <span>Reject all</span>
+                            </button>
+                          )
+                        ) : (
+                          <span className="text-[11px] text-zinc-500">
+                            Approve or reject before expiry
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="rounded-xl border border-zinc-200/90 bg-white dark:border-zinc-800 dark:bg-[#111114] divide-y divide-zinc-200/80 dark:divide-zinc-800/80 overflow-hidden">
+                        {pendingInbox.map((transfer) => (
+                          <TransferCard
+                            key={transfer.id}
+                            transfer={transfer}
+                            perspective="inbox"
+                            onApprove={handleApprove}
+                            onReject={handleReject}
+                            onDownload={handleDownload}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  )}
+
+                  {approvedInbox.length > 0 && (
+                    <section className="space-y-2.5">
+                      <BulkSelectionBar
+                        totalCount={approvedInbox.length}
+                        selectedCount={validSelectedBundleIds.length}
+                        allSelected={allApprovedSelected}
+                        someSelected={someApprovedSelected}
+                        onToggleSelectAll={toggleSelectAllApproved}
+                        confirmingDelete={confirmDeleteBundles}
+                        deleting={deletingBundles}
+                        onRequestDelete={() => setConfirmDeleteBundles(true)}
+                        onCancelDelete={() => setConfirmDeleteBundles(false)}
+                        onConfirmDelete={handleDeleteBundles}
+                        selectAllLabel="Select all"
+                        titleBadge={
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                            <span>Ready ({approvedInbox.length})</span>
+                          </span>
+                        }
+                        idleHint="Unlocked for 24h after approval"
+                      />
+
+                      <div className="rounded-xl border border-zinc-200/90 bg-white dark:border-zinc-800 dark:bg-[#111114] divide-y divide-zinc-200/80 dark:divide-zinc-800/80 overflow-hidden">
+                        {approvedInbox.map((transfer) => (
+                          <TransferCard
+                            key={transfer.id}
+                            transfer={transfer}
+                            perspective="inbox"
+                            selectable
+                            selected={validSelectedBundleIds.includes(transfer.id)}
+                            onToggleSelect={toggleSelectBundle}
+                            onApprove={handleApprove}
+                            onReject={handleReject}
+                            onDeleteFiles={handleDeleteFiles}
+                            onDownload={handleDownload}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {tab === 'sent' && (
+            <div className="space-y-4">
+              {loading ? (
+                <div className="flex items-center justify-center py-20 text-zinc-500 text-xs">
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  Loading sent drops...
+                </div>
+              ) : sent.length === 0 ? (
+                <div className="animate-fade-in rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 bg-white/60 dark:bg-[#111114]/60 px-6 py-14 text-center space-y-3">
+                  <div className="h-10 w-10 mx-auto rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 flex items-center justify-center text-zinc-400 dark:text-zinc-500">
+                    <Send className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                      No sent drops yet
+                    </p>
+                    <p className="text-xs text-zinc-500 mt-1">
+                      Send files to any @handle or drop to yourself across devices.
+                    </p>
+                  </div>
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setTab('send')}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0A0A0E] hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-[#09090B] px-3.5 py-2 text-xs font-medium transition cursor-pointer"
+                    >
+                      <ArrowUpFromLine className="h-3.5 w-3.5" />
+                      <span>Send Drop</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* Underline Filter Bar */}
+                  <div
+                    role="tablist"
+                    aria-label="Filter sent drops"
+                    className="flex items-center gap-5 border-b border-zinc-200 dark:border-zinc-800 overflow-x-auto"
+                  >
+                    {(
+                      [
+                        { id: 'all', label: 'All', count: sent.length },
+                        {
+                          id: 'Pending',
+                          label: 'Pending',
+                          count: sent.filter((t) => t.status === 'Pending').length,
+                        },
+                        {
+                          id: 'Approved',
+                          label: 'Approved',
+                          count: sent.filter((t) => t.status === 'Approved').length,
+                        },
+                        {
+                          id: 'history',
+                          label: 'History',
+                          count: sent.filter(isSentHistoryItem).length,
+                        },
+                      ] as const
+                    ).map((item) => {
+                      const active = sentFilter === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => {
+                            setConfirmDeleteSent(false);
+                            setSentFilter(item.id);
+                          }}
+                          className={`relative pb-2.5 text-xs font-medium whitespace-nowrap inline-flex items-center gap-1.5 transition cursor-pointer ${
+                            active
+                              ? 'text-zinc-950 dark:text-zinc-50'
+                              : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200'
+                          }`}
+                        >
+                          <span>{item.label}</span>
+                          <span className="font-mono text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums">
+                            {item.count}
+                          </span>
+                          {active && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute inset-x-0 bottom-0 h-[2px] bg-zinc-950 dark:bg-zinc-100 rounded-full"
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {selectableSent.length > 0 && (
+                    <BulkSelectionBar
+                      totalCount={selectableSent.length}
+                      selectedCount={validSelectedSentIds.length}
+                      allSelected={allSentSelected}
+                      someSelected={someSentSelected}
+                      onToggleSelectAll={toggleSelectAllSent}
+                      confirmingDelete={confirmDeleteSent}
+                      deleting={deletingSent}
+                      onRequestDelete={() => setConfirmDeleteSent(true)}
+                      onCancelDelete={() => setConfirmDeleteSent(false)}
+                      onConfirmDelete={handleDeleteSentHistory}
+                      selectAllLabel="Select all history"
+                      titleBadge={
+                        <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                          History ({selectableSent.length})
+                        </span>
+                      }
+                      idleHint="Remove finished records to clean up"
+                    />
+                  )}
+
+                  {filteredSent.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 py-10 text-center text-xs text-zinc-500">
+                      No sent drops match this filter.
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-zinc-200/90 bg-white dark:border-zinc-800 dark:bg-[#111114] divide-y divide-zinc-200/80 dark:divide-zinc-800/80 overflow-hidden">
+                      {filteredSent.map((transfer) => (
+                        <TransferCard
+                          key={transfer.id}
+                          transfer={transfer}
+                          perspective="sent"
+                          selectable={isSentHistoryItem(transfer)}
+                          selected={validSelectedSentIds.includes(transfer.id)}
+                          onToggleSelect={toggleSelectSent}
+                          onCancel={handleCancel}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
         </main>
       </div>
     </div>

@@ -7,9 +7,7 @@ import {
   Globe,
   Lightbulb,
   Send,
-  Sparkles,
 } from 'lucide-react';
-import { SpotlightCard } from '../spotlightCard/SpotlightCard';
 
 interface CreatorPanelProps {
   userHandle?: string;
@@ -63,25 +61,24 @@ export function CreatorPanel({ userHandle }: CreatorPanelProps) {
   };
 
   const inputClass =
-    'w-full rounded-xl border border-zinc-200 bg-zinc-50/70 dark:border-zinc-800 dark:bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:border-indigo-500 focus:bg-white dark:focus:bg-zinc-950 focus:outline-none transition';
+    'w-full rounded-lg border border-zinc-200 bg-zinc-50/70 dark:border-zinc-800 dark:bg-zinc-950 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:border-zinc-900 dark:focus:border-zinc-300 focus:bg-white dark:focus:bg-zinc-950 focus:outline-none transition';
 
   return (
     <div className="space-y-5 animate-fade-in">
-      {/* About the Creator + Portfolio Card */}
-      <SpotlightCard className="p-5 sm:p-6 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Creator Profile Card */}
+      <section className="rounded-xl border border-zinc-200/90 bg-white dark:border-zinc-800 dark:bg-[#111114] divide-y divide-zinc-200/80 dark:divide-zinc-800/80">
+        <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="h-12 w-12 rounded-2xl border border-indigo-500/30 bg-indigo-500/12 text-indigo-600 dark:text-indigo-300 flex items-center justify-center font-display text-lg font-bold shrink-0">
+            <div className="h-11 w-11 rounded-lg bg-[#0A0A0E] text-white dark:bg-zinc-100 dark:text-[#09090B] flex items-center justify-center font-display text-base font-bold shrink-0">
               M
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-50">
+                <h2 className="text-base font-semibold text-zinc-950 dark:text-zinc-50">
                   Mohit
                 </h2>
-                <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/25 bg-indigo-500/10 px-2.5 py-0.5 text-[10px] font-medium text-indigo-600 dark:text-indigo-300">
-                  <Sparkles className="h-2.5 w-2.5" />
-                  <span>Creator</span>
+                <span className="rounded border border-zinc-200 bg-zinc-100/80 dark:border-zinc-800 dark:bg-zinc-900 px-1.5 py-0.5 text-[10px] font-mono text-zinc-600 dark:text-zinc-400">
+                  Creator
                 </span>
               </div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
@@ -94,50 +91,46 @@ export function CreatorPanel({ userHandle }: CreatorPanelProps) {
             href={PORTFOLIO_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="group inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 hover:border-indigo-500/40 hover:bg-indigo-500/8 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10 px-4 py-2 text-xs font-medium text-zinc-800 dark:text-zinc-100 transition shrink-0"
+            className="group inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800 px-3.5 py-2 text-xs font-medium text-zinc-800 dark:text-zinc-100 transition shrink-0"
           >
-            <Globe className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
+            <Globe className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />
             <span className="font-mono">mohsplace.vercel.app</span>
-            <ArrowUpRight className="h-3.5 w-3.5 text-zinc-400 group-hover:text-indigo-500 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+            <ArrowUpRight className="h-3.5 w-3.5 text-zinc-400 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
           </a>
         </div>
 
-        <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/75 dark:border-zinc-800/80 dark:bg-zinc-950/60 p-4 space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-            About me
-          </p>
-          <p className="text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed">
+        <div className="p-5 sm:p-6">
+          <p className="text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
             Hey, I&apos;m Mohit — I enjoy crafting minimal, purposeful web apps that solve everyday
             problems without bloat. I built OffDrop so quick file handoffs between people and
-            personal devices stay private, consent-gated, and temporary by default. You can explore
-            my other builds over on{' '}
+            personal devices stay private, consent-gated, and temporary by default. Explore my other
+            builds on{' '}
             <a
               href={PORTFOLIO_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-mono text-indigo-600 hover:underline dark:text-indigo-300"
+              className="font-mono text-zinc-900 underline underline-offset-2 hover:text-zinc-600 dark:text-zinc-100 dark:hover:text-zinc-300"
             >
               mohsplace.vercel.app
             </a>
             .
           </p>
         </div>
-      </SpotlightCard>
+      </section>
 
-      {/* Website Ideas Submission Card */}
-      <section className="rounded-2xl border border-zinc-200/90 bg-white/90 dark:border-zinc-800/90 dark:bg-zinc-900/65 p-5 sm:p-6 shadow-lg shadow-zinc-200/40 dark:shadow-black/25 backdrop-blur-sm space-y-4">
+      {/* Website Ideas Card */}
+      <section className="rounded-xl border border-zinc-200/90 bg-white dark:border-zinc-800 dark:bg-[#111114] p-5 sm:p-6 space-y-4">
         <div className="flex items-start gap-3">
-          <div className="h-10 w-10 rounded-xl border border-amber-500/30 bg-amber-500/10 flex items-center justify-center text-amber-600 dark:text-amber-300 shrink-0">
-            <Lightbulb className="h-5 w-5" />
+          <div className="h-9 w-9 rounded-lg border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 flex items-center justify-center text-zinc-600 dark:text-zinc-300 shrink-0">
+            <Lightbulb className="h-4 w-4" />
           </div>
           <div>
-            <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-50">
-              Got any website ideas? Submit them here
+            <h3 className="text-sm sm:text-base font-semibold text-zinc-950 dark:text-zinc-50">
+              Got any website ideas?
             </h3>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
-              Have a cool tool, feature, or web app concept you&apos;d love to see built? Drop your
-              pitch below and send it straight to{' '}
-              <span className="font-mono text-zinc-700 dark:text-zinc-300">{CONTACT_EMAIL}</span>.
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 leading-relaxed">
+              Have a tool, feature, or web app concept you&apos;d love to see built? Send it
+              straight to <span className="font-mono text-zinc-700 dark:text-zinc-300">{CONTACT_EMAIL}</span>.
             </p>
           </div>
         </div>
@@ -187,14 +180,14 @@ export function CreatorPanel({ userHandle }: CreatorPanelProps) {
                 setIdeaDetails(e.target.value);
               }}
               placeholder="Describe the problem it solves or what you'd like it to do..."
-              className={`${inputClass} resize-none py-2 leading-relaxed`}
+              className={`${inputClass} resize-none leading-relaxed`}
             />
           </div>
 
           {submitted && (
             <div
               role="status"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-200 animate-fade-in"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/8 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-200 animate-fade-in"
             >
               <span className="inline-flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -205,7 +198,7 @@ export function CreatorPanel({ userHandle }: CreatorPanelProps) {
               <button
                 type="button"
                 onClick={handleCopyIdea}
-                className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-white/70 dark:bg-zinc-950/60 px-2.5 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 hover:bg-white dark:hover:bg-zinc-900 transition cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-white dark:bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition cursor-pointer"
               >
                 {copiedIdea ? (
                   <>
@@ -227,7 +220,7 @@ export function CreatorPanel({ userHandle }: CreatorPanelProps) {
               type="button"
               disabled={!ideaDetails.trim()}
               onClick={handleCopyIdea}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-zinc-700 disabled:opacity-45 disabled:cursor-not-allowed px-3.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800 disabled:opacity-45 disabled:cursor-not-allowed px-3 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition cursor-pointer"
             >
               {copiedIdea ? (
                 <>
@@ -245,7 +238,7 @@ export function CreatorPanel({ userHandle }: CreatorPanelProps) {
             <button
               type="submit"
               disabled={!ideaDetails.trim()}
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2 text-xs sm:text-sm font-medium text-white shadow-xs shadow-indigo-500/20 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0A0A0E] hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-[#09090B] disabled:opacity-45 disabled:cursor-not-allowed px-3.5 py-1.5 text-xs font-medium transition cursor-pointer"
             >
               <Send className="h-3.5 w-3.5" />
               <span>Submit idea</span>
