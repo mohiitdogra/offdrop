@@ -5,13 +5,15 @@ interface OtpInputProps {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  tone?: 'auto' | 'light';
 }
 
 /** 6-cell segmented numeric OTP input backed by a single accessible input for native paste & autofill. */
-export function OtpInput({ id, value, onChange, disabled = false }: OtpInputProps) {
+export function OtpInput({ id, value, onChange, disabled = false, tone = 'auto' }: OtpInputProps) {
   const [focused, setFocused] = useState(false);
   const digits = Array.from({ length: 6 }, (_, i) => value[i] ?? '');
   const activeIndex = Math.min(value.length, 5);
+  const forceLight = tone === 'light';
 
   return (
     <div className="relative">
@@ -19,18 +21,24 @@ export function OtpInput({ id, value, onChange, disabled = false }: OtpInputProp
         {digits.map((digit, idx) => {
           const isActive = focused && idx === activeIndex;
           const isFilled = digit !== '';
+          const cellClass = forceLight
+            ? isActive
+              ? 'border-zinc-950 bg-zinc-50 ring-2 ring-zinc-950/15 text-zinc-950'
+              : isFilled
+                ? 'border-zinc-400 bg-white text-zinc-950'
+                : 'border-zinc-200 bg-zinc-50 text-zinc-400'
+            : isActive
+              ? 'border-indigo-500 bg-indigo-500/5 dark:bg-indigo-500/10 ring-2 ring-indigo-500/25 text-zinc-900 dark:text-zinc-50'
+              : isFilled
+                ? 'border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100'
+                : 'border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950/70 text-zinc-400 dark:text-zinc-600';
+
           return (
             <div
               key={idx}
-              className={`h-12 rounded-xl border flex items-center justify-center font-mono text-lg font-semibold transition ${
-                isActive
-                  ? 'border-indigo-500 bg-indigo-500/5 dark:bg-indigo-500/10 ring-2 ring-indigo-500/25 text-zinc-900 dark:text-zinc-50'
-                  : isFilled
-                    ? 'border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100'
-                    : 'border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950/70 text-zinc-400 dark:text-zinc-600'
-              }`}
+              className={`h-12 rounded-xl border flex items-center justify-center font-mono text-lg font-semibold transition ${cellClass}`}
             >
-              {digit || (isActive ? <span className="h-5 w-0.5 bg-indigo-500 animate-pulse" /> : '·')}
+              {digit || (isActive ? <span className={`h-5 w-0.5 animate-pulse ${forceLight ? 'bg-zinc-950' : 'bg-indigo-500'}`} /> : '·')}
             </div>
           );
         })}
