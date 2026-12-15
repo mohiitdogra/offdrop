@@ -1,8 +1,14 @@
 import { useEffect, useId, useRef } from 'react';
 import { ArrowUpRight } from 'lucide-react';
+import type { PortalState } from './BlackoutTypographyTrack';
 
 function clamp01(val: number): number {
   return val < 0 ? 0 : val > 1 ? 1 : val;
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp01((x - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
 }
 
 function easeOutCubic(t: number): number {
@@ -45,8 +51,8 @@ export interface TransferFlowStageProps {
   portalStartAt?: number;
   /** Progress at which the workflow screen is 100% open and scroll animation begins (0..1). */
   flowStartAt?: number;
-  /** Coordinates of the white 'o' center for the portal clip. */
-  getPortalCenter: () => { x: number; y: number };
+  /** Live center and ring radii of the white 'o' for the portal clip. */
+  getPortalState: () => PortalState;
   onOpenSignUp: () => void;
 }
 
@@ -61,7 +67,7 @@ export function TransferFlowStage({
   registerScrollUpdater,
   portalStartAt = 0.56,
   flowStartAt = 0.65,
-  getPortalCenter,
+  getPortalState,
   onOpenSignUp,
 }: TransferFlowStageProps) {
   const uid = useId().replace(/:/g, '');
@@ -117,28 +123,56 @@ export function TransferFlowStage({
   const ctaRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
     const updateFrame = (p: number) => {
       const root = rootRef.current;
       const content = contentRef.current;
       if (!root || !content) return;
 
       // Portal aperture opening directly from the center of the white 'o'
-      if (p <= portalStartAt + 0.004) {
+      if (p <= portalStartAt + 0.002) {
         root.style.visibility = 'hidden';
         root.style.pointerEvents = 'none';
+        root.style.opacity = '0';
         root.style.clipPath = 'circle(0px at 50% 50%)';
+        content.style.transform = 'scale(0.88)';
+        content.style.opacity = '0';
         return;
       }
 
       root.style.visibility = 'visible';
       const portalT = clamp01((p - portalStartAt) / Math.max(0.02, flowStartAt - portalStartAt));
 
-      if (portalT < 0.995) {
-        const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
-        const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-        const { x, y } = getPortalCenter();
-        const maxR = Math.hypot(vw, vh) * 1.15;
-        const r = Math.pow(portalT, 2.05) * maxR;
+      if (reduced) {
+        root.style.clipPath = 'none';
+        root.style.opacity = clamp01(portalT * 2).toFixed(3);
+        root.style.pointerEvents = portalT >= 0.995 ? 'auto' : 'none';
+        content.style.transform = 'none';
+        content.style.opacity = '1';
+      } else if (portalT < 0.995) {
+        const stageW =
+          root.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280);
+        const stageH =
+          root.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 800);
+        const { x, y, rInner, rOuter, rEndOuter } = getPortalState();
+        const maxR =
+          Math.max(
+            Math.hypot(x, y),
+            Math.hypot(stageW - x, y),
+            Math.hypot(x, stageH - y),
+            Math.hypot(stageW - x, stageH - y)
+          ) * 1.06;
+
+        const openBloom = easeOutCubic(clamp01(portalT / 0.18));
+        const ringGrow = smoothstep(0.18, 0.72, portalT);
+        const baseR = openBloom * (rInner + (rOuter - rInner) * ringGrow);
+        const sweepT = clamp01((portalT - 0.5) / 0.5);
+        const r = baseR + Math.pow(sweepT, 2.2) * Math.max(0, maxR - rEndOuter);
+
+        root.style.opacity = '1';
         root.style.clipPath = `circle(${r.toFixed(1)}px at ${x.toFixed(1)}px ${y.toFixed(1)}px)`;
         root.style.pointerEvents = 'none';
 
@@ -146,9 +180,10 @@ export function TransferFlowStage({
         content.style.transform = `scale(${introScale.toFixed(3)})`;
         content.style.opacity = clamp01(portalT * 1.9).toFixed(3);
       } else {
+        root.style.opacity = '1';
         root.style.clipPath = 'none';
         root.style.pointerEvents = 'auto';
-        content.style.transform = 'scale(1)';
+        content.style.transform = 'none';
         content.style.opacity = '1';
       }
 
@@ -411,13 +446,13 @@ export function TransferFlowStage({
     };
 
     return registerScrollUpdater(updateFrame);
-  }, [flowStartAt, getPortalCenter, portalStartAt, registerScrollUpdater]);
+  }, [flowStartAt, getPortalState, portalStartAt, registerScrollUpdater]);
 
   return (
     <div
       ref={rootRef}
       className="absolute inset-0 z-[38] bg-white text-[#0A0A0E] flex flex-col items-center justify-center overflow-hidden select-none"
-      style={{ visibility: 'hidden', clipPath: 'circle(0px at 50% 50%)' }}
+      style={{ visibility: 'hidden', opacity: 0, clipPath: 'circle(0px at 50% 50%)' }}
     >
       {/* Subtle architectural dot backdrop */}
       <div

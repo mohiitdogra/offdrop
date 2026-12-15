@@ -146,11 +146,23 @@ const RAW_CLUSTERS: Array<Omit<ClusterSpec, 'words'> & { words: Array<Omit<WordS
         orientation: 'horizontal',
         overlapClass: '',
         className:
-          'text-[clamp(4.4rem,13vw,11.8rem)] leading-[0.76] font-normal italic tracking-[-0.03em] text-white',
+          'text-[clamp(4.6rem,13.5vw,11.8rem)] leading-[0.76] font-normal italic tracking-[-0.03em] text-white',
         innerStyle: { fontFamily: "'Instrument Serif', Georgia, serif" },
       },
     ],
   },
+];
+
+const DISPLAY_FONT_PRELOADS = [
+  "italic 400 48px 'Instrument Serif'",
+  "800 64px 'Syne'",
+  "400 48px 'Bebas Neue'",
+  "italic 500 48px 'Playfair Display'",
+  "700 64px 'Playfair Display'",
+  "700 64px 'Space Grotesk'",
+  "700 48px 'Oswald'",
+  "500 48px 'JetBrains Mono'",
+  "700 48px 'JetBrains Mono'",
 ];
 
 let nextWordIndex = 0;
@@ -168,6 +180,14 @@ interface WordMetric {
   height: number;
 }
 
+export interface PortalState {
+  x: number;
+  y: number;
+  rInner: number;
+  rOuter: number;
+  rEndOuter: number;
+}
+
 function clamp01(val: number): number {
   return val < 0 ? 0 : val > 1 ? 1 : val;
 }
@@ -183,7 +203,7 @@ export interface BlackoutTypographyTrackProps {
   startAt?: number;
   portalStartAt?: number;
   portalEndAt?: number;
-  onPortalCenterChange?: (x: number, y: number) => void;
+  onPortalStateChange?: (state: PortalState) => void;
 }
 
 /**
@@ -196,7 +216,7 @@ export function BlackoutTypographyTrack({
   startAt = 0.34,
   portalStartAt = 0.56,
   portalEndAt = 0.65,
-  onPortalCenterChange,
+  onPortalStateChange,
 }: BlackoutTypographyTrackProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sculptureRef = useRef<HTMLDivElement | null>(null);
@@ -204,6 +224,7 @@ export function BlackoutTypographyTrack({
   const wordRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const metricsRef = useRef<WordMetric[]>([]);
   const oLocalCenterRef = useRef<{ x: number; y: number }>({ x: 2450, y: 340 });
+  const oBaseWidthRef = useRef<number>(64);
   const sculptureSizeRef = useRef<{ width: number; height: number }>({ width: 2600, height: 420 });
   const latestProgressRef = useRef<number>(0);
   const applyFrameRef = useRef<((p: number) => void) | null>(null);
@@ -213,7 +234,7 @@ export function BlackoutTypographyTrack({
     if (!sculpture) return;
 
     sculptureSizeRef.current = {
-      width: sculpture.scrollWidth || window.innerWidth * 2.5,
+      width: sculpture.offsetWidth || sculpture.scrollWidth || window.innerWidth * 2.5,
       height: sculpture.offsetHeight || 420,
     };
 
@@ -221,7 +242,7 @@ export function BlackoutTypographyTrack({
       let left = 0;
       let top = 0;
       let cur: HTMLElement | null = el;
-      while (cur && cur !== sculpture) {
+      while (cur && cur !== sculpture && sculpture.contains(cur)) {
         left += cur.offsetLeft;
         top += cur.offsetTop;
         cur = cur.offsetParent as HTMLElement | null;
@@ -237,31 +258,50 @@ export function BlackoutTypographyTrack({
 
     if (portalORef.current) {
       const oRect = measureRelative(portalORef.current);
-      oLocalCenterRef.current = {
+      const center = {
         x: oRect.left + oRect.width * 0.5,
         y: oRect.top + oRect.height * 0.5,
       };
+      oLocalCenterRef.current = center;
+      oBaseWidthRef.current = Math.max(20, oRect.width);
+      sculpture.style.transformOrigin = `${center.x.toFixed(1)}px ${center.y.toFixed(1)}px`;
     }
 
     applyFrameRef.current?.(latestProgressRef.current);
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     measureMetrics();
-    if (typeof document !== 'undefined' && document.fonts?.ready) {
-      document.fonts.ready.then(measureMetrics).catch(() => {});
+
+    const safeMeasure = () => {
+      if (!cancelled) measureMetrics();
+    };
+
+    const fontSet = typeof document !== 'undefined' ? document.fonts : undefined;
+    if (fontSet) {
+      // Eagerly trigger download of display fonts even while offscreen so glyphs stay warm
+      Promise.allSettled(DISPLAY_FONT_PRELOADS.map((spec) => fontSet.load(spec)))
+        .then(safeMeasure)
+        .catch(() => {});
+      fontSet.ready.then(safeMeasure).catch(() => {});
+      fontSet.addEventListener?.('loadingdone', safeMeasure);
     }
+
     const observer =
-      typeof ResizeObserver !== 'undefined' && sculptureRef.current
-        ? new ResizeObserver(measureMetrics)
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(safeMeasure)
         : null;
-    if (observer && sculptureRef.current) {
-      observer.observe(sculptureRef.current);
+    if (observer) {
+      if (sculptureRef.current) observer.observe(sculptureRef.current);
+      if (containerRef.current) observer.observe(containerRef.current);
     }
-    window.addEventListener('resize', measureMetrics, { passive: true });
+    window.addEventListener('resize', safeMeasure, { passive: true });
     return () => {
+      cancelled = true;
+      fontSet?.removeEventListener?.('loadingdone', safeMeasure);
       observer?.disconnect();
-      window.removeEventListener('resize', measureMetrics);
+      window.removeEventListener('resize', safeMeasure);
     };
   }, [measureMetrics]);
 
@@ -276,52 +316,93 @@ export function BlackoutTypographyTrack({
       const sculpture = sculptureRef.current;
       if (!container || !sculpture) return;
 
-      const fadeStart = Math.max(0, startAt - 0.015);
-      if (p <= fadeStart || p >= portalEndAt + 0.01) {
-        container.style.opacity = '0';
-        container.style.visibility = 'hidden';
-        if (p <= fadeStart) {
-          sculpture.style.transform = 'translate3d(110vw, 0, 0) scale(1)';
-        }
-        return;
-      }
-
-      container.style.visibility = 'visible';
-      const fadeIn = clamp01((p - fadeStart) / 0.025);
-      const portalT = clamp01((p - portalStartAt) / Math.max(0.02, portalEndAt - portalStartAt));
-      const fadeOut = portalT > 0.78 ? clamp01(1 - (portalT - 0.78) / 0.22) : 1;
-      container.style.opacity = (fadeIn * fadeOut).toFixed(3);
-
-      const moveT = clamp01((p - startAt) / Math.max(0.05, portalStartAt - startAt));
-      const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
-      const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+      const stageW = container.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280);
+      const stageH = container.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 800);
       const { height: scH } = sculptureSizeRef.current;
 
       const firstBig = metricsRef.current[1] ?? { left: 100, top: 0, width: 200, height: 120 };
       const oCenter = oLocalCenterRef.current;
+      const oWidth = oBaseWidthRef.current;
+      const rInner0 = oWidth * 0.26;
+      const rOuter0 = oWidth * 0.46;
+      const desiredOuterR = Math.max(stageW, stageH) * 0.42;
+      const targetMaxZoom = reduced
+        ? 1
+        : Math.min(16, Math.max(10, desiredOuterR / Math.max(12, rOuter0)));
+      const rEndOuter = rOuter0 * targetMaxZoom;
 
-      // Horizontal camera pan: enters from right edge -> glides left until white 'o' centers
-      const startX = vw + 40;
-      const endX = vw * 0.5 - oCenter.x;
-      const currentX = startX + (endX - startX) * moveT;
-
-      // Vertical camera pan: tracks diagonally downward from Cluster 1 center to white 'o' center
+      const startX = stageW + 40;
+      const endX = stageW * 0.5 - oCenter.x;
       const firstCenterY = firstBig.top + firstBig.height * 0.5;
       const startY = scH * 0.5 - firstCenterY;
       const endY = scH * 0.5 - oCenter.y;
-      const currentY = startY + (endY - startY) * moveT;
 
-      // Report exact viewport screen center of 'o' for the portal circular aperture
-      if (onPortalCenterChange) {
-        const oScreenX = currentX + oCenter.x;
-        const oScreenY = vh * 0.5 - scH * 0.5 + oCenter.y + currentY;
-        onPortalCenterChange(oScreenX, oScreenY);
+      const fadeStart = Math.max(0, startAt - 0.015);
+      if (p <= fadeStart || p >= portalEndAt + 0.01) {
+        container.style.opacity = '0';
+        container.setAttribute('aria-hidden', 'true');
+        if (p <= fadeStart) {
+          sculpture.style.transform = `translate3d(${startX.toFixed(1)}px, ${startY.toFixed(1)}px, 0) scale(1)`;
+          for (let i = 0; i < FLAT_WORDS.length; i++) {
+            const wordEl = wordRefs.current[i];
+            if (wordEl) {
+              wordEl.style.opacity = '0';
+              wordEl.style.transform = 'none';
+            }
+          }
+          onPortalStateChange?.({
+            x: stageW * 0.5,
+            y: stageH * 0.5,
+            rInner: rInner0,
+            rOuter: rOuter0,
+            rEndOuter,
+          });
+        } else {
+          // Reset scale back to 1 while hidden at opacity 0 so no oversized GPU layer persists
+          sculpture.style.transform = `translate3d(${endX.toFixed(1)}px, ${endY.toFixed(1)}px, 0) scale(1)`;
+          onPortalStateChange?.({
+            x: stageW * 0.5,
+            y: stageH * 0.5,
+            rInner: rInner0 * targetMaxZoom,
+            rOuter: rEndOuter,
+            rEndOuter,
+          });
+        }
+        return;
       }
 
-      // Portal zoom directly inside the white 'o' of "drop?"
-      const portalZoom = reduced ? 1 : 1 + Math.pow(portalT, 2.2) * 42;
-      sculpture.style.transformOrigin = `${oCenter.x.toFixed(1)}px ${oCenter.y.toFixed(1)}px`;
+      container.removeAttribute('aria-hidden');
+      const fadeIn = clamp01((p - fadeStart) / 0.025);
+      const portalT = clamp01((p - portalStartAt) / Math.max(0.02, portalEndAt - portalStartAt));
+      const fadeOut = portalT > 0.62 ? clamp01(1 - (portalT - 0.62) / 0.22) : 1;
+      container.style.opacity = (fadeIn * fadeOut).toFixed(3);
+
+      const moveT = clamp01((p - startAt) / Math.max(0.05, portalStartAt - startAt));
+      const currentX = startX + (endX - startX) * moveT;
+      const currentY = startY + (endY - startY) * moveT;
+
+      // Zoom finishes smoothly as the 'o' expands past the viewport frame (capped <= 16x for GPU safety)
+      const zoomCurve = Math.pow(Math.min(portalT, 0.84) / 0.84, 2.0);
+      const portalZoom = reduced ? 1 : 1 + zoomCurve * (targetMaxZoom - 1);
+
+      if (onPortalStateChange) {
+        const oScreenX = currentX + oCenter.x;
+        const oScreenY = stageH * 0.5 - scH * 0.5 + oCenter.y + currentY;
+        onPortalStateChange({
+          x: oScreenX,
+          y: oScreenY,
+          rInner: rInner0 * portalZoom,
+          rOuter: rOuter0 * portalZoom,
+          rEndOuter,
+        });
+      }
+
       sculpture.style.transform = `translate3d(${currentX.toFixed(1)}px, ${currentY.toFixed(1)}px, 0) scale(${portalZoom.toFixed(3)})`;
+
+      const enterStart = stageW + 64;
+      const enterEnd = stageW * 0.54;
+      const runwayPx = Math.max(150, enterStart - enterEnd);
+      const jumpScale = Math.min(1, Math.max(0.58, stageW / 680));
 
       for (let i = 0; i < FLAT_WORDS.length; i++) {
         const wordEl = wordRefs.current[i];
@@ -330,45 +411,40 @@ export function BlackoutTypographyTrack({
         const spec = FLAT_WORDS[i];
         const metric = metricsRef.current[i] ?? { left: i * 180, top: 0, width: 160, height: 90 };
         const wordScreenLeft = currentX + metric.left;
+        const entryT = clamp01((enterStart - wordScreenLeft) / runwayPx);
 
-        // Generous entrance runway from right frame edge into left-of-center focal zone
-        const enterStart = vw + 72;
-        const enterEnd = vw * 0.42;
-        const entryT = clamp01((enterStart - wordScreenLeft) / Math.max(150, enterStart - enterEnd));
+        if (entryT <= 0.001) {
+          wordEl.style.opacity = '0';
+          wordEl.style.transform = 'none';
+          continue;
+        }
 
-        if (reduced) {
+        if (reduced || entryT >= 0.999) {
           wordEl.style.opacity = entryT > 0.02 ? '1' : '0';
-          wordEl.style.filter = 'none';
           wordEl.style.transform = 'none';
           continue;
         }
 
         const opacity = clamp01(entryT * 2.4);
-        const depthScale = 0.66 + 0.34 * easeOutBack(entryT);
-        const rotY = (1 - entryT) * -28;
-        const blurPx = entryT >= 0.62 ? 0 : (1 - entryT / 0.62) * 7.5;
+        const depthScale = 0.68 + 0.32 * easeOutBack(entryT);
+        const jumpPx = (Math.sin(entryT * Math.PI) * -28 + Math.pow(1 - entryT, 2.2) * 84) * jumpScale;
 
-        // Elastic jump arc: rises up from deep below, arcs above resting baseline, snaps flush
-        const jumpPx = Math.sin(entryT * Math.PI) * -32 + Math.pow(1 - entryT, 2.2) * 92;
-
-        // Axis-aware squash & stretch on entrance
         const springBounce = Math.sin(entryT * Math.PI * 2.3) * (1 - entryT);
         const isVertical = spec.orientation === 'vertical';
         const scaleX = isVertical
           ? 1 - (1 - entryT) * 0.2 - springBounce * 0.1
-          : 1 + (1 - entryT) * 0.46 + springBounce * 0.16;
+          : 1 + (1 - entryT) * 0.42 + springBounce * 0.14;
         const scaleY = isVertical
-          ? 1 + (1 - entryT) * 0.46 + springBounce * 0.16
+          ? 1 + (1 - entryT) * 0.42 + springBounce * 0.14
           : 1 - (1 - entryT) * 0.2 - springBounce * 0.1;
-        const skewX = isVertical ? 0 : -(1 - entryT) * 16 + springBounce * 4.5;
-        const skewY = isVertical ? -(1 - entryT) * 11 + springBounce * 3.5 : 0;
+        const skewX = isVertical ? 0 : -(1 - entryT) * 14 + springBounce * 4;
+        const skewY = isVertical ? -(1 - entryT) * 10 + springBounce * 3 : 0;
 
         const finalScaleX = depthScale * scaleX;
         const finalScaleY = depthScale * scaleY;
 
         wordEl.style.opacity = opacity.toFixed(3);
-        wordEl.style.filter = blurPx > 0.15 ? `blur(${blurPx.toFixed(1)}px)` : 'none';
-        wordEl.style.transform = `perspective(1000px) translate3d(0, ${jumpPx.toFixed(1)}px, 0) rotateY(${rotY.toFixed(1)}deg) skew(${skewX.toFixed(1)}deg, ${skewY.toFixed(1)}deg) scale(${finalScaleX.toFixed(3)}, ${finalScaleY.toFixed(3)})`;
+        wordEl.style.transform = `translate3d(0, ${jumpPx.toFixed(1)}px, 0) skew(${skewX.toFixed(1)}deg, ${skewY.toFixed(1)}deg) scale(${finalScaleX.toFixed(3)}, ${finalScaleY.toFixed(3)})`;
       }
     };
 
@@ -378,14 +454,15 @@ export function BlackoutTypographyTrack({
       applyFrameRef.current = null;
       unsubscribe();
     };
-  }, [onPortalCenterChange, portalEndAt, portalStartAt, registerScrollUpdater, startAt]);
+  }, [onPortalStateChange, portalEndAt, portalStartAt, registerScrollUpdater, startAt]);
 
   return (
     <div
       ref={containerRef}
+      aria-hidden="true"
       aria-label="Have you ever wondered what’s actually hiding behind the drop?"
       className="pointer-events-none absolute inset-0 z-[35] flex items-center overflow-hidden select-none"
-      style={{ opacity: 0, visibility: 'hidden' }}
+      style={{ opacity: 0 }}
     >
       {/* Subtle atmospheric glow deepening the dark stage */}
       <div
@@ -414,7 +491,7 @@ export function BlackoutTypographyTrack({
                 ref={(el) => {
                   wordRefs.current[word.index] = el;
                 }}
-                className={`inline-flex items-end shrink-0 will-change-transform origin-center ${word.overlapClass} ${word.className}`}
+                className={`inline-flex items-end shrink-0 origin-center ${word.overlapClass} ${word.className}`}
               >
                 <span className="inline-block" style={word.innerStyle}>
                   {word.id === 'drop' ? (
@@ -422,12 +499,12 @@ export function BlackoutTypographyTrack({
                       <span className="text-zinc-400">dr</span>
                       <span
                         ref={portalORef}
-                        className="inline-flex items-center justify-center mx-[0.02em] self-center"
+                        className="inline-flex items-center justify-center mx-[0.02em] -mb-[0.04em] self-center w-[0.46em] h-[0.46em]"
                         aria-label="o"
                       >
                         <svg
                           viewBox="0 0 100 100"
-                          className="w-[0.46em] h-[0.46em] -mb-[0.04em] overflow-visible"
+                          className="w-full h-full overflow-visible"
                           aria-hidden="true"
                         >
                           <circle

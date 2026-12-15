@@ -17,7 +17,7 @@ import { api } from '../../lib/api';
 import { formatCountdown } from '../../lib/format';
 import { BrandMark } from '../brandLogo/BrandLogo';
 import { ForgotPasswordView } from '../forgotPassword/ForgotPasswordView';
-import { BlackoutTypographyTrack } from '../landing/BlackoutTypographyTrack';
+import { BlackoutTypographyTrack, type PortalState } from '../landing/BlackoutTypographyTrack';
 import { FallingFilesHeap } from '../landing/FallingFilesHeap';
 import { InteractivePuddle, type PuddleShapeConfig } from '../landing/InteractivePuddle';
 import { LiquidDefs, LiquidHeroStage, ScatteredViewportBlobs } from '../landing/LiquidHeroStage';
@@ -202,10 +202,72 @@ function AuthModalBackdropBlobs() {
   );
 }
 
+function LandingHeader({
+  registerScrollUpdater,
+  onOpenAuth,
+}: {
+  registerScrollUpdater: (fn: (progress: number) => void) => () => void;
+  onOpenAuth: (mode: 'login' | 'register') => void;
+}) {
+  const [headerDark, setHeaderDark] = useState(false);
+
+  useEffect(() => {
+    return registerScrollUpdater((p) => {
+      const nextDark = p >= 0.27 && p < 0.635;
+      setHeaderDark((prev) => (prev !== nextDark ? nextDark : prev));
+    });
+  }, [registerScrollUpdater]);
+
+  return (
+    <header className="fixed top-0 inset-x-0 z-40 pointer-events-none">
+      <div className="w-full max-w-6xl mx-auto px-5 sm:px-8 lg:px-10 py-4 sm:py-5 flex items-center justify-between">
+        <a
+          href="#top"
+          onClick={(e) => {
+            e.preventDefault();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          aria-label="offDrop home"
+          className="pointer-events-auto inline-flex items-center focus-visible:outline-2 focus-visible:outline-indigo-500 rounded-xl"
+        >
+          <BrandMark
+            size="nav"
+            className="drop-shadow-xs transition-transform duration-200 hover:scale-[1.03]"
+          />
+        </a>
+
+        <div className="pointer-events-auto flex items-center gap-4 sm:gap-6">
+          <button
+            type="button"
+            onClick={() => onOpenAuth('login')}
+            className={`text-xs sm:text-sm font-medium px-2 py-2 transition-colors duration-300 cursor-pointer ${
+              headerDark
+                ? 'text-zinc-200 hover:text-white'
+                : 'text-zinc-800 hover:text-zinc-950'
+            }`}
+          >
+            Log in
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenAuth('register')}
+            className={`rounded-[3px] active:scale-[0.98] text-xs sm:text-sm font-medium px-4 sm:px-5 py-2.5 transition-all duration-300 cursor-pointer shadow-xs ${
+              headerDark
+                ? 'bg-white text-[#0A0A0E] hover:bg-zinc-200'
+                : 'bg-[#0A0A0E] text-white hover:bg-zinc-800'
+            }`}
+          >
+            Sign up
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
 export function AuthScreen() {
   const { login, register } = useAuth();
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [headerDark, setHeaderDark] = useState(false);
   const [mode, setMode] = useState<'login' | 'register'>('register');
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [registerStep, setRegisterStep] = useState<'details' | 'otp'>('details');
@@ -236,18 +298,23 @@ export function AuthScreen() {
   const updatersRef = useRef<Set<(progress: number) => void>>(new Set());
   const progressRef = useRef({ current: 0, target: 0 });
   const authModalOpenRef = useRef(authModalOpen);
-  const portalCenterRef = useRef<{ x: number; y: number }>({ x: 640, y: 400 });
+  const portalStateRef = useRef<PortalState>({
+    x: 640,
+    y: 400,
+    rInner: 22,
+    rOuter: 40,
+    rEndOuter: 520,
+  });
 
   useEffect(() => {
     authModalOpenRef.current = authModalOpen;
   }, [authModalOpen]);
 
-  const handlePortalCenterChange = useCallback((x: number, y: number) => {
-    portalCenterRef.current.x = x;
-    portalCenterRef.current.y = y;
+  const handlePortalStateChange = useCallback((next: PortalState) => {
+    portalStateRef.current = next;
   }, []);
 
-  const getPortalCenter = useCallback(() => portalCenterRef.current, []);
+  const getPortalState = useCallback(() => portalStateRef.current, []);
 
   const registerScrollUpdater = useCallback((fn: (progress: number) => void) => {
     updatersRef.current.add(fn);
@@ -299,13 +366,10 @@ export function AuthScreen() {
         const cueOpacity = Math.max(0, 1 - p / 0.025);
         scrollCueRef.current.style.opacity = cueOpacity.toFixed(3);
       }
-      const nextDark = p >= 0.22 && p < 0.61;
-      setHeaderDark((prev) => (prev !== nextDark ? nextDark : prev));
     };
 
-    // Frame-rate-independent smooth progress follower with velocity cap
-    const MAX_PROGRESS_PER_SEC = 0.24;
-
+    // Frame-rate-independent smooth progress follower with adaptive velocity cap
+    // (keeps normal scroll paced while catching up crisply on fast mobile flings / scrollbar jumps)
     const tickProgress = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastAnimNow) / 1000));
       lastAnimNow = now;
@@ -315,8 +379,9 @@ export function AuthScreen() {
         state.current = state.target;
       } else {
         const diff = state.target - state.current;
-        const smoothStep = diff * (1 - Math.exp(-11 * dt));
-        const maxStep = MAX_PROGRESS_PER_SEC * dt;
+        const smoothStep = diff * (1 - Math.exp(-13 * dt));
+        const maxRate = 0.28 + Math.max(0, Math.abs(diff) - 0.1) * 1.5;
+        const maxStep = maxRate * dt;
         const clampedStep =
           Math.abs(smoothStep) > maxStep ? Math.sign(smoothStep) * maxStep : smoothStep;
         state.current += clampedStep;
@@ -420,11 +485,13 @@ export function AuthScreen() {
     window.addEventListener('wheel', handleWheel, { passive: false });
     window.addEventListener('scroll', handleScrollOrResize, { passive: true });
     window.addEventListener('resize', handleScrollOrResize, { passive: true });
+    window.visualViewport?.addEventListener('resize', handleScrollOrResize, { passive: true });
 
     return () => {
       window.removeEventListener('wheel', handleWheel);
       window.removeEventListener('scroll', handleScrollOrResize);
       window.removeEventListener('resize', handleScrollOrResize);
+      window.visualViewport?.removeEventListener('resize', handleScrollOrResize);
       if (animRafId !== null) cancelAnimationFrame(animRafId);
       if (wheelRafId !== null) cancelAnimationFrame(wheelRafId);
     };
@@ -446,7 +513,7 @@ export function AuthScreen() {
     setError(null);
   }, [submitting]);
 
-  const openAuthModal = (nextMode: 'login' | 'register') => {
+  const openAuthModal = useCallback((nextMode: 'login' | 'register') => {
     setMode(nextMode);
     setShowForgotPassword(false);
     setRegisterStep('details');
@@ -455,7 +522,11 @@ export function AuthScreen() {
     setError(null);
     setSuccessNotice(null);
     setAuthModalOpen(true);
-  };
+  }, []);
+
+  const openSignUpModal = useCallback(() => {
+    openAuthModal('register');
+  }, [openAuthModal]);
 
   useEffect(() => {
     if (!authModalOpen) return;
@@ -603,52 +674,10 @@ export function AuthScreen() {
   return (
     <div ref={runwayRef} className="relative h-[1050svh] bg-white text-zinc-950 overflow-x-clip">
       {/* Clean Minimal Fixed Navbar (adapts to dark when files fill screen) */}
-      <header className="fixed top-0 inset-x-0 z-40 pointer-events-none">
-        <div className="w-full max-w-6xl mx-auto px-5 sm:px-8 lg:px-10 py-4 sm:py-5 flex items-center justify-between">
-          <a
-            href="#top"
-            onClick={(e) => {
-              e.preventDefault();
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            aria-label="offDrop home"
-            className="pointer-events-auto inline-flex items-center focus-visible:outline-2 focus-visible:outline-indigo-500 rounded-xl"
-          >
-            <BrandMark
-              size="nav"
-              className="drop-shadow-xs transition-transform duration-200 hover:scale-[1.03]"
-            />
-          </a>
-
-          <div className="pointer-events-auto flex items-center gap-4 sm:gap-6">
-            <button
-              type="button"
-              onClick={() => openAuthModal('login')}
-              className={`text-xs sm:text-sm font-medium px-2 py-2 transition-colors duration-300 cursor-pointer ${
-                headerDark
-                  ? 'text-zinc-200 hover:text-white'
-                  : 'text-zinc-800 hover:text-zinc-950'
-              }`}
-            >
-              Log in
-            </button>
-            <button
-              type="button"
-              onClick={() => openAuthModal('register')}
-              className={`rounded-[3px] active:scale-[0.98] text-xs sm:text-sm font-medium px-4 sm:px-5 py-2.5 transition-all duration-300 cursor-pointer shadow-xs ${
-                headerDark
-                  ? 'bg-white text-[#0A0A0E] hover:bg-zinc-200'
-                  : 'bg-[#0A0A0E] text-white hover:bg-zinc-800'
-              }`}
-            >
-              Sign up
-            </button>
-          </div>
-        </div>
-      </header>
+      <LandingHeader registerScrollUpdater={registerScrollUpdater} onOpenAuth={openAuthModal} />
 
       {/* Sticky Viewport Stage: drops rise -> title rises -> files pile to black -> mixed-type marquee */}
-      <div className="sticky top-0 h-svh w-full overflow-hidden">
+      <div className="sticky top-0 h-dvh w-full overflow-hidden">
         {/* Scattered interactive water-puddle droplets around the webpage */}
         <ScatteredViewportBlobs registerScrollUpdater={registerIntroUpdater} />
 
@@ -676,7 +705,7 @@ export function AuthScreen() {
           startAt={INTRO_PHASE_END}
           portalStartAt={PORTAL_START}
           portalEndAt={WORKFLOW_START}
-          onPortalCenterChange={handlePortalCenterChange}
+          onPortalStateChange={handlePortalStateChange}
         />
 
         {/* Controlled-scroll SVG workflow revealed inside the white 'o' */}
@@ -684,8 +713,8 @@ export function AuthScreen() {
           registerScrollUpdater={registerScrollUpdater}
           portalStartAt={PORTAL_START}
           flowStartAt={WORKFLOW_START}
-          getPortalCenter={getPortalCenter}
-          onOpenSignUp={() => openAuthModal('register')}
+          getPortalState={getPortalState}
+          onOpenSignUp={openSignUpModal}
         />
       </div>
 

@@ -296,16 +296,18 @@ export function FallingFilesHeap({ registerScrollUpdater }: FallingFilesHeapProp
   useEffect(() => {
     const updateFrame = (p: number) => {
       // Mid-depth blackout closes light gaps behind the heavy dark avalanche
+      const blackout = smoothstep(0.68, 0.9, p);
       if (blackoutRef.current) {
-        const blackout = smoothstep(0.68, 0.9, p);
         blackoutRef.current.style.opacity = blackout.toFixed(3);
       }
 
       // Final occlusion settles the topmost stacked files into complete blackness
+      const finalBlack = smoothstep(0.88, 0.985, p);
       if (finalBlackoutRef.current) {
-        const finalBlack = smoothstep(0.88, 0.985, p);
         finalBlackoutRef.current.style.opacity = finalBlack.toFixed(3);
       }
+
+      const fullyOccluded = finalBlack >= 0.999;
 
       for (let i = 0; i < specs.length; i++) {
         const el = cardRefs.current[i];
@@ -314,13 +316,17 @@ export function FallingFilesHeap({ registerScrollUpdater }: FallingFilesHeapProp
         const spec = specs[i];
         const rawT = clamp01((p - spec.fallStart) / Math.max(0.01, spec.fallEnd - spec.fallStart));
 
-        if (rawT <= 0.001) {
+        if (rawT <= 0.001 || fullyOccluded || (blackout >= 0.999 && spec.zIndex < 62)) {
+          el.style.visibility = 'hidden';
           el.style.opacity = '0';
-          el.style.transform = `translate3d(${spec.driftX.toFixed(1)}px, -140vh, 0) rotate(${spec.startRot.toFixed(1)}deg) scale(${spec.scale.toFixed(2)})`;
+          if (rawT <= 0.001) {
+            el.style.transform = `translate3d(${spec.driftX.toFixed(1)}px, -140vh, 0) rotate(${spec.startRot.toFixed(1)}deg) scale(${spec.scale.toFixed(2)})`;
+          }
           continue;
         }
 
         // Gravity fall with crisp deceleration upon landing in the pile
+        el.style.visibility = 'visible';
         const ease = 1 - Math.pow(1 - rawT, 2.5);
         const startShiftVh = Math.max(46, spec.topPct + 38);
         const currentYVh = -(1 - ease) * startShiftVh;
@@ -354,11 +360,12 @@ export function FallingFilesHeap({ registerScrollUpdater }: FallingFilesHeapProp
           ref={(el) => {
             cardRefs.current[idx] = el;
           }}
-          className={`absolute will-change-transform ${spec.widthClass}`}
+          className={`absolute ${spec.widthClass}`}
           style={{
             left: `${spec.leftPct.toFixed(2)}%`,
             top: `${spec.topPct.toFixed(2)}%`,
             zIndex: spec.zIndex,
+            visibility: 'hidden',
             opacity: 0,
             transform: `translate3d(${spec.driftX.toFixed(1)}px, -140vh, 0)`,
           }}
