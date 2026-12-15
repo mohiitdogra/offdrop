@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
+  ArrowDown,
   ArrowLeft,
   ArrowUpRight,
   CheckCircle2,
@@ -8,24 +9,22 @@ import {
   EyeOff,
   Loader2,
   MailCheck,
-  ShieldCheck,
+  X,
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../lib/api';
 import { formatCountdown } from '../../lib/format';
-import { BrandLogo } from '../brandLogo/BrandLogo';
 import { ForgotPasswordView } from '../forgotPassword/ForgotPasswordView';
-import { DropHeroGraphic } from '../motion/DropHeroGraphic';
-import {
-  ConsentGateIcon,
-  CrossDeviceIcon,
-  EphemeralTimerIcon,
-} from '../motion/FeatureIcons';
-import { InteractiveDotMesh } from '../motion/InteractiveDotMesh';
+import { BlackoutTypographyTrack } from '../landing/BlackoutTypographyTrack';
+import { FallingFilesHeap } from '../landing/FallingFilesHeap';
+import { LiquidHeroStage, ScatteredViewportBlobs } from '../landing/LiquidHeroStage';
+import { TransferFlowStage } from '../landing/TransferFlowStage';
 import { OtpInput } from '../otpInput/OtpInput';
-import { SpotlightCard } from '../spotlightCard/SpotlightCard';
-import { ThemeToggle } from '../themeToggle/ThemeToggle';
+
+const INTRO_PHASE_END = 0.34;
+const PORTAL_START = 0.56;
+const WORKFLOW_START = 0.65;
 
 const HANDLE_PATTERN = /^[a-z0-9_]{3,20}$/;
 
@@ -89,9 +88,42 @@ function containsReservedKeyword(raw: string): boolean {
     .some((token) => token.length > 0 && RESERVED_TOKENS.has(token));
 }
 
+function NavbarMark({ inverted = false }: { inverted?: boolean }) {
+  const stroke = inverted ? '#0A0A0E' : '#FFFFFF';
+  return (
+    <div
+      className={`h-9 w-9 rounded-[3px] flex items-center justify-center shadow-xs shrink-0 transition-colors duration-300 ${
+        inverted ? 'bg-white text-[#0A0A0E]' : 'bg-[#0A0A0E] text-white'
+      }`}
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 32 32" fill="none" className="h-5 w-5">
+        <path
+          d="M7.5 20.5v2.8A2.2 2.2 0 0 0 9.7 25.5h12.6a2.2 2.2 0 0 0 2.2-2.2v-2.8"
+          stroke={stroke}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path d="M16 6.5v12" stroke={stroke} strokeWidth="2.2" strokeLinecap="round" />
+        <path
+          d="m11.5 14.5 4.5 4.5 4.5-4.5"
+          stroke={stroke}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle cx="24.5" cy="7.5" r="2.4" fill="#65E45E" />
+      </svg>
+    </div>
+  );
+}
+
 export function AuthScreen() {
   const { login, register } = useAuth();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [headerDark, setHeaderDark] = useState(false);
+  const [mode, setMode] = useState<'login' | 'register'>('register');
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [registerStep, setRegisterStep] = useState<'details' | 'otp'>('details');
 
@@ -116,8 +148,243 @@ export function AuthScreen() {
   const [error, setError] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
 
+  const runwayRef = useRef<HTMLDivElement | null>(null);
+  const scrollCueRef = useRef<HTMLDivElement | null>(null);
+  const updatersRef = useRef<Set<(progress: number) => void>>(new Set());
+  const progressRef = useRef({ current: 0, target: 0 });
+  const authModalOpenRef = useRef(authModalOpen);
+  const portalCenterRef = useRef<{ x: number; y: number }>({ x: 640, y: 400 });
+
   useEffect(() => {
-    if (mode !== 'register') return;
+    authModalOpenRef.current = authModalOpen;
+  }, [authModalOpen]);
+
+  const handlePortalCenterChange = useCallback((x: number, y: number) => {
+    portalCenterRef.current.x = x;
+    portalCenterRef.current.y = y;
+  }, []);
+
+  const getPortalCenter = useCallback(() => portalCenterRef.current, []);
+
+  const registerScrollUpdater = useCallback((fn: (progress: number) => void) => {
+    updatersRef.current.add(fn);
+    fn(progressRef.current.current);
+    return () => {
+      updatersRef.current.delete(fn);
+    };
+  }, []);
+
+  const registerIntroUpdater = useCallback(
+    (fn: (progress: number) => void) =>
+      registerScrollUpdater((p) => {
+        const scaled = p / INTRO_PHASE_END;
+        fn(scaled < 0 ? 0 : scaled > 1 ? 1 : scaled);
+      }),
+    [registerScrollUpdater]
+  );
+
+  useEffect(() => {
+    let animRafId: number | null = null;
+    let wheelRafId: number | null = null;
+    let lastAnimNow = performance.now();
+    let lastWheelNow = performance.now();
+    let isProgrammaticScroll = false;
+
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    const getMaxScrollPx = () => {
+      const runway = runwayRef.current;
+      if (!runway) return 1;
+      return Math.max(1, runway.offsetHeight - window.innerHeight);
+    };
+
+    const readScrollProgress = () => {
+      const runway = runwayRef.current;
+      if (!runway) return 0;
+      const maxScroll = Math.max(1, runway.offsetHeight - window.innerHeight);
+      const raw = -runway.getBoundingClientRect().top / maxScroll;
+      return raw < 0 ? 0 : raw > 1 ? 1 : raw;
+    };
+
+    const applyProgress = (p: number) => {
+      for (const fn of updatersRef.current) {
+        fn(p);
+      }
+      if (scrollCueRef.current) {
+        const cueOpacity = Math.max(0, 1 - p / 0.025);
+        scrollCueRef.current.style.opacity = cueOpacity.toFixed(3);
+      }
+      const nextDark = p >= 0.22 && p < 0.61;
+      setHeaderDark((prev) => (prev !== nextDark ? nextDark : prev));
+    };
+
+    // Frame-rate-independent smooth progress follower with velocity cap
+    const MAX_PROGRESS_PER_SEC = 0.24;
+
+    const tickProgress = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastAnimNow) / 1000));
+      lastAnimNow = now;
+      const state = progressRef.current;
+
+      if (reduced) {
+        state.current = state.target;
+      } else {
+        const diff = state.target - state.current;
+        const smoothStep = diff * (1 - Math.exp(-11 * dt));
+        const maxStep = MAX_PROGRESS_PER_SEC * dt;
+        const clampedStep =
+          Math.abs(smoothStep) > maxStep ? Math.sign(smoothStep) * maxStep : smoothStep;
+        state.current += clampedStep;
+      }
+
+      if (Math.abs(state.target - state.current) < 0.00035) {
+        state.current = state.target;
+        applyProgress(state.current);
+        animRafId = null;
+        return;
+      }
+
+      applyProgress(state.current);
+      animRafId = requestAnimationFrame(tickProgress);
+    };
+
+    // Smooth wheel scroll limiter: keeps normal scrolling crisp while capping extreme bursts
+    const wheelState = {
+      currentY: typeof window !== 'undefined' ? window.scrollY : 0,
+      targetY: typeof window !== 'undefined' ? window.scrollY : 0,
+    };
+
+    const tickWheel = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastWheelNow) / 1000));
+      lastWheelNow = now;
+
+      const diff = wheelState.targetY - wheelState.currentY;
+      const maxScrollPxPerSec = Math.max(1550, window.innerHeight * 2.1);
+      const rawStep = diff * (1 - Math.exp(-13 * dt));
+      const maxStep = maxScrollPxPerSec * dt;
+      const step = Math.abs(rawStep) > maxStep ? Math.sign(rawStep) * maxStep : rawStep;
+
+      if (Math.abs(diff) < 0.5) {
+        wheelState.currentY = wheelState.targetY;
+        isProgrammaticScroll = true;
+        window.scrollTo(0, wheelState.currentY);
+        isProgrammaticScroll = false;
+        wheelRafId = null;
+        return;
+      }
+
+      wheelState.currentY += step;
+      isProgrammaticScroll = true;
+      window.scrollTo(0, wheelState.currentY);
+      isProgrammaticScroll = false;
+      wheelRafId = requestAnimationFrame(tickWheel);
+    };
+
+    const handleWheel = (e: WheelEvent) => {
+      if (reduced || authModalOpenRef.current || e.ctrlKey) return;
+
+      let dy = e.deltaY;
+      if (e.deltaMode === 1) dy *= 36;
+      else if (e.deltaMode === 2) dy *= window.innerHeight;
+      if (Math.abs(dy) < 0.5) return;
+
+      if (wheelRafId === null) {
+        wheelState.currentY = window.scrollY;
+        wheelState.targetY = window.scrollY;
+        lastWheelNow = performance.now();
+      }
+
+      const maxScroll = getMaxScrollPx();
+      if ((wheelState.currentY <= 0.5 && dy < 0) || (wheelState.currentY >= maxScroll - 0.5 && dy > 0)) {
+        return;
+      }
+
+      e.preventDefault();
+
+      const clampedDelta = Math.sign(dy) * Math.min(Math.abs(dy), 125);
+      const maxLead = Math.max(260, window.innerHeight * 0.42);
+
+      const nextTarget = Math.max(0, Math.min(maxScroll, wheelState.targetY + clampedDelta));
+      const minAllowed = Math.max(0, wheelState.currentY - maxLead);
+      const maxAllowed = Math.min(maxScroll, wheelState.currentY + maxLead);
+      wheelState.targetY = Math.max(minAllowed, Math.min(maxAllowed, nextTarget));
+
+      if (wheelRafId === null) {
+        wheelRafId = requestAnimationFrame(tickWheel);
+      }
+    };
+
+    const handleScrollOrResize = () => {
+      if (!isProgrammaticScroll && wheelRafId === null) {
+        wheelState.currentY = window.scrollY;
+        wheelState.targetY = window.scrollY;
+      }
+      progressRef.current.target = readScrollProgress();
+      if (reduced) {
+        progressRef.current.current = progressRef.current.target;
+        applyProgress(progressRef.current.current);
+        return;
+      }
+      if (animRafId === null) {
+        lastAnimNow = performance.now();
+        animRafId = requestAnimationFrame(tickProgress);
+      }
+    };
+
+    handleScrollOrResize();
+    window.addEventListener('wheel', handleWheel, { passive: false });
+    window.addEventListener('scroll', handleScrollOrResize, { passive: true });
+    window.addEventListener('resize', handleScrollOrResize, { passive: true });
+
+    return () => {
+      window.removeEventListener('wheel', handleWheel);
+      window.removeEventListener('scroll', handleScrollOrResize);
+      window.removeEventListener('resize', handleScrollOrResize);
+      if (animRafId !== null) cancelAnimationFrame(animRafId);
+      if (wheelRafId !== null) cancelAnimationFrame(wheelRafId);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authModalOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [authModalOpen]);
+
+  const closeModal = useCallback(() => {
+    if (submitting) return;
+    setAuthModalOpen(false);
+    setShowForgotPassword(false);
+    setError(null);
+  }, [submitting]);
+
+  const openAuthModal = (nextMode: 'login' | 'register') => {
+    setMode(nextMode);
+    setShowForgotPassword(false);
+    setRegisterStep('details');
+    setOtp('');
+    setOtpInfo(null);
+    setError(null);
+    setSuccessNotice(null);
+    setAuthModalOpen(true);
+  };
+
+  useEffect(() => {
+    if (!authModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeModal();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [authModalOpen, closeModal]);
+
+  useEffect(() => {
+    if (!authModalOpen || mode !== 'register') return;
     const normalized = handle.trim().replace(/^@+/, '').toLowerCase();
     if (!normalized || !HANDLE_PATTERN.test(normalized) || containsReservedKeyword(normalized)) return;
 
@@ -141,13 +408,13 @@ export function AuthScreen() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [handle, mode]);
+  }, [authModalOpen, handle, mode]);
 
   useEffect(() => {
-    if (mode !== 'register' || registerStep !== 'otp') return;
+    if (!authModalOpen || mode !== 'register' || registerStep !== 'otp') return;
     const timer = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [mode, registerStep]);
+  }, [authModalOpen, mode, registerStep]);
 
   const handleHandleChange = (raw: string) => {
     const normalized = raw.replace(/^@+/, '').toLowerCase();
@@ -247,512 +514,550 @@ export function AuthScreen() {
     registerStep === 'details' &&
     (handleStatus === 'taken' || handleStatus === 'invalid' || handleStatus === 'checking');
 
-  if (showForgotPassword) {
-    return (
-      <ForgotPasswordView
-        initialEmail={email}
-        onBackToSignIn={() => setShowForgotPassword(false)}
-        onResetSuccess={(resetEmail, message) => {
-          setShowForgotPassword(false);
-          setMode('login');
-          setEmail(resetEmail);
-          setPassword('');
-          setError(null);
-          setSuccessNotice(message);
-        }}
-      />
-    );
-  }
-
   const inputClass =
-    'w-full rounded-xl border border-zinc-200 bg-zinc-50/70 dark:border-zinc-800 dark:bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:border-indigo-500 focus:bg-white dark:focus:bg-zinc-950 focus:outline-none transition';
+    'w-full rounded-xl border border-zinc-200 bg-zinc-50/80 px-3.5 py-2.5 text-sm text-zinc-950 placeholder:text-zinc-400 focus:border-zinc-950 focus:bg-white focus:outline-none transition';
 
   return (
-    <div className="relative min-h-screen flex flex-col px-4 py-6">
-      <InteractiveDotMesh />
+    <div ref={runwayRef} className="relative h-[1050svh] bg-white text-zinc-950 overflow-x-clip">
+      {/* Clean Minimal Fixed Navbar (adapts to dark when files fill screen) */}
+      <header className="fixed top-0 inset-x-0 z-40 pointer-events-none">
+        <div className="w-full max-w-6xl mx-auto px-5 sm:px-8 lg:px-10 py-5 sm:py-6 flex items-center justify-between">
+          <a
+            href="#top"
+            onClick={(e) => {
+              e.preventDefault();
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            aria-label="offDrop home"
+            className="pointer-events-auto inline-flex items-center focus-visible:outline-2 focus-visible:outline-indigo-500 rounded-[3px]"
+          >
+            <NavbarMark inverted={headerDark} />
+          </a>
 
-      {/* Top utility header */}
-      <div className="relative z-10 max-w-5xl w-full mx-auto flex items-center justify-between">
-        <BrandLogo size="sm" animated subtitle="Ephemeral file drops" />
-        <ThemeToggle />
+          <div className="pointer-events-auto flex items-center gap-4 sm:gap-6">
+            <button
+              type="button"
+              onClick={() => openAuthModal('login')}
+              className={`text-xs sm:text-sm font-medium px-2 py-2 transition-colors duration-300 cursor-pointer ${
+                headerDark
+                  ? 'text-zinc-200 hover:text-white'
+                  : 'text-zinc-800 hover:text-zinc-950'
+              }`}
+            >
+              Log in
+            </button>
+            <button
+              type="button"
+              onClick={() => openAuthModal('register')}
+              className={`rounded-[3px] active:scale-[0.98] text-xs sm:text-sm font-medium px-4 sm:px-5 py-2.5 transition-all duration-300 cursor-pointer shadow-xs ${
+                headerDark
+                  ? 'bg-white text-[#0A0A0E] hover:bg-zinc-200'
+                  : 'bg-[#0A0A0E] text-white hover:bg-zinc-800'
+              }`}
+            >
+              Sign up
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Sticky Viewport Stage: drops rise -> title rises -> files pile to black -> mixed-type marquee */}
+      <div className="sticky top-0 h-svh w-full overflow-hidden">
+        {/* Scattered interactive water-puddle droplets around the webpage */}
+        <ScatteredViewportBlobs registerScrollUpdater={registerIntroUpdater} />
+
+        {/* Center Hero: Giant offDrop Wordmark + Interactive Liquid Puddles */}
+        <main className="relative z-10 h-full w-full flex flex-col items-center justify-center px-3 sm:px-8 pt-10 pb-14 sm:pb-20">
+          <LiquidHeroStage registerScrollUpdater={registerIntroUpdater} />
+        </main>
+
+        {/* Subtle initial scroll prompt at bottom */}
+        <div
+          ref={scrollCueRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-6 inset-x-0 z-10 flex flex-col items-center gap-1.5 text-[11px] font-medium tracking-wider uppercase text-zinc-400"
+        >
+          <span>Scroll</span>
+          <ArrowDown className="h-3.5 w-3.5 animate-bounce" />
+        </div>
+
+        {/* Heap of falling images, PDFs & notes piling until screen turns black */}
+        <FallingFilesHeap registerScrollUpdater={registerIntroUpdater} />
+
+        {/* Mixed-typography cascade + zoom inside white 'o' of "drop?" */}
+        <BlackoutTypographyTrack
+          registerScrollUpdater={registerScrollUpdater}
+          startAt={INTRO_PHASE_END}
+          portalStartAt={PORTAL_START}
+          portalEndAt={WORKFLOW_START}
+          onPortalCenterChange={handlePortalCenterChange}
+        />
+
+        {/* Controlled-scroll SVG workflow revealed inside the white 'o' */}
+        <TransferFlowStage
+          registerScrollUpdater={registerScrollUpdater}
+          portalStartAt={PORTAL_START}
+          flowStartAt={WORKFLOW_START}
+          getPortalCenter={getPortalCenter}
+          onOpenSignUp={() => openAuthModal('register')}
+        />
       </div>
 
-      {/* Main Content */}
-      <div className="relative z-10 flex-1 flex items-center justify-center py-8">
-        <div className="max-w-5xl w-full grid gap-8 lg:grid-cols-[1.08fr_1fr] lg:items-center">
-          {/* Editorial Showcase (left on desktop, condensed below on mobile) */}
-          <div className="hidden lg:block space-y-6 animate-fade-in">
-            <div className="space-y-3">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/25 bg-indigo-500/10 px-3 py-1 text-xs font-medium text-indigo-600 dark:text-indigo-300">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                <span>Zero clutter · Zero forced downloads</span>
-              </span>
-              <h1 className="text-4xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 leading-[1.12]">
-                Intentional file handoffs,{' '}
-                <span className="text-indigo-600 dark:text-indigo-400">gated by consent.</span>
-              </h1>
-              <p className="text-sm text-zinc-600 dark:text-zinc-400 max-w-md leading-relaxed">
-                Drop up to 5 files directly to any{' '}
-                <span className="font-mono text-zinc-900 dark:text-zinc-200">@handle</span>—or
-                between your own devices. Recipients review every bundle before a single byte
-                unlocks.
-              </p>
-            </div>
-
-            <DropHeroGraphic />
-
-            <div className="grid grid-cols-3 gap-3">
-              <div className="group rounded-xl border border-zinc-200/80 bg-white/80 hover:border-indigo-500/35 dark:border-zinc-800/80 dark:bg-zinc-900/45 dark:hover:border-indigo-500/35 p-3.5 transition hover:-translate-y-0.5">
-                <div className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-lg border border-indigo-500/20 bg-indigo-500/8 dark:bg-indigo-500/10">
-                  <ConsentGateIcon />
+      {/* Auth Modal (Sign in / Create account + OTP / Forgot Password) */}
+      {authModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="offdrop-auth-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/45 backdrop-blur-xs animate-fade-in"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeModal();
+          }}
+        >
+          <div className="relative w-full max-w-md max-h-[92svh] overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-6 sm:p-7 shadow-2xl text-zinc-950">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between gap-3 mb-5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <NavbarMark />
+                <div className="min-w-0">
+                  <h2
+                    id="offdrop-auth-title"
+                    className="text-sm font-bold tracking-tight text-zinc-950 leading-tight"
+                  >
+                    offDrop
+                  </h2>
+                  <p className="text-[11px] text-zinc-500 truncate">
+                    {showForgotPassword
+                      ? 'Reset your password'
+                      : mode === 'login'
+                        ? 'Sign in to your workspace'
+                        : 'Claim your @handle'}
+                  </p>
                 </div>
-                <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                  Consent gate
-                </p>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Approve or purge on sight
-                </p>
               </div>
-              <div className="group rounded-xl border border-zinc-200/80 bg-white/80 hover:border-amber-500/35 dark:border-zinc-800/80 dark:bg-zinc-900/45 dark:hover:border-amber-500/35 p-3.5 transition hover:-translate-y-0.5">
-                <div className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/8 dark:bg-amber-500/10">
-                  <EphemeralTimerIcon />
-                </div>
-                <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                  Auto-expiring
-                </p>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  3d pending · 24h unlock
-                </p>
-              </div>
-              <div className="group rounded-xl border border-zinc-200/80 bg-white/80 hover:border-emerald-500/35 dark:border-zinc-800/80 dark:bg-zinc-900/45 dark:hover:border-emerald-500/35 p-3.5 transition hover:-translate-y-0.5">
-                <div className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-500/20 bg-emerald-500/8 dark:bg-emerald-500/10">
-                  <CrossDeviceIcon />
-                </div>
-                <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                  Self-drops
-                </p>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  PC to phone in seconds
-                </p>
-              </div>
-            </div>
-          </div>
 
-          {/* Auth Card */}
-          <div className="w-full max-w-md mx-auto lg:max-w-none space-y-5 animate-fade-in">
-            <div className="lg:hidden text-center space-y-2">
-              <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-                Consent-gated file drops
-              </h1>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Fast, temporary handoffs via{' '}
-                <span className="font-mono text-zinc-800 dark:text-zinc-200">@handles</span>.
-              </p>
-            </div>
-
-            <SpotlightCard className="p-6 sm:p-7">
-              {/* Sliding Segmented Tab Switcher */}
-              <div
-                role="tablist"
-                aria-label="Authentication mode"
-                className="relative grid grid-cols-2 rounded-xl bg-zinc-100 dark:bg-zinc-950/90 p-1 mb-5 border border-zinc-200/80 dark:border-zinc-800/80"
+              <button
+                type="button"
+                onClick={closeModal}
+                disabled={submitting}
+                aria-label="Close authentication modal"
+                className="h-8 w-8 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-600 hover:text-zinc-950 flex items-center justify-center transition cursor-pointer disabled:opacity-50"
               >
-                <span
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-white shadow-xs dark:bg-zinc-800 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                    mode === 'register' ? 'translate-x-full' : 'translate-x-0'
-                  }`}
-                />
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === 'login'}
-                  onClick={() => switchMode('login')}
-                  className={`relative z-10 py-2 text-sm font-medium rounded-lg transition-colors cursor-pointer ${
-                    mode === 'login'
-                      ? 'text-zinc-900 dark:text-zinc-50'
-                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
-                  }`}
-                >
-                  Sign in
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === 'register'}
-                  onClick={() => switchMode('register')}
-                  className={`relative z-10 py-2 text-sm font-medium rounded-lg transition-colors cursor-pointer ${
-                    mode === 'register'
-                      ? 'text-zinc-900 dark:text-zinc-50'
-                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
-                  }`}
-                >
-                  Create account
-                </button>
-              </div>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
-              {/* Interactive live status / identity preview strip */}
-              {mode === 'login' ? (
-                <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50/70 dark:border-zinc-800/80 dark:bg-zinc-950/60 px-3 py-2 text-[11px]">
-                  <span className="text-zinc-500 dark:text-zinc-400 font-medium">
-                    Session readiness
-                  </span>
-                  <div className="flex items-center gap-3 font-mono">
-                    <span className="inline-flex items-center gap-1.5 text-zinc-600 dark:text-zinc-300">
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full transition-colors ${
-                          email.includes('@') && email.includes('.')
-                            ? 'bg-emerald-500'
-                            : 'bg-zinc-300 dark:bg-zinc-700'
-                        }`}
-                      />
-                      email
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 text-zinc-600 dark:text-zinc-300">
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full transition-colors ${
-                          password.length >= 6
-                            ? 'bg-emerald-500'
-                            : 'bg-zinc-300 dark:bg-zinc-700'
-                        }`}
-                      />
-                      pass
-                    </span>
-                  </div>
+            {showForgotPassword ? (
+              <ForgotPasswordView
+                embedded
+                initialEmail={email}
+                onBackToSignIn={() => setShowForgotPassword(false)}
+                onResetSuccess={(resetEmail, message) => {
+                  setShowForgotPassword(false);
+                  setMode('login');
+                  setEmail(resetEmail);
+                  setPassword('');
+                  setError(null);
+                  setSuccessNotice(message);
+                }}
+              />
+            ) : (
+              <>
+                {/* Sliding Segmented Tab Switcher */}
+                <div
+                  role="tablist"
+                  aria-label="Authentication mode"
+                  className="relative grid grid-cols-2 rounded-xl bg-zinc-100 p-1 mb-5 border border-zinc-200/80"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-white shadow-xs transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                      mode === 'register' ? 'translate-x-full' : 'translate-x-0'
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === 'login'}
+                    onClick={() => switchMode('login')}
+                    className={`relative z-10 py-2 text-sm font-medium rounded-lg transition-colors cursor-pointer ${
+                      mode === 'login' ? 'text-zinc-950' : 'text-zinc-500 hover:text-zinc-900'
+                    }`}
+                  >
+                    Log in
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === 'register'}
+                    onClick={() => switchMode('register')}
+                    className={`relative z-10 py-2 text-sm font-medium rounded-lg transition-colors cursor-pointer ${
+                      mode === 'register' ? 'text-zinc-950' : 'text-zinc-500 hover:text-zinc-900'
+                    }`}
+                  >
+                    Create account
+                  </button>
                 </div>
-              ) : (
-                registerStep === 'details' && (
-                  <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/75 dark:border-zinc-800/80 dark:bg-zinc-950/65 px-3 py-2.5 animate-fade-in">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="h-8 w-8 rounded-lg border border-indigo-500/30 bg-indigo-500/12 text-indigo-600 dark:text-indigo-300 flex items-center justify-center text-xs font-bold shrink-0">
-                        {(displayName.trim() || handle.trim() || '?').charAt(0).toUpperCase()}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-100 truncate">
-                          {displayName.trim() || 'Your Name'}
-                        </p>
-                        <p className="text-[11px] font-mono text-zinc-500 truncate">
-                          @{handle || 'your_handle'}
-                        </p>
-                      </div>
-                    </div>
-                    <span
-                      className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-mono font-medium transition-colors ${
-                        handleStatus === 'available'
-                          ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                          : handleStatus === 'checking'
-                            ? 'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                            : handleStatus === 'taken' || handleStatus === 'invalid'
-                              ? 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'
-                              : 'border-zinc-200 bg-white text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400'
-                      }`}
-                    >
-                      {handleStatus === 'available'
-                        ? 'Available'
-                        : handleStatus === 'checking'
-                          ? 'Checking'
-                          : handleStatus === 'taken' || handleStatus === 'invalid'
-                            ? 'Unavailable'
-                            : 'Preview'}
-                    </span>
-                  </div>
-                )
-              )}
 
-              <form onSubmit={handleSubmit} className="space-y-4">
-                {mode === 'register' && registerStep === 'otp' ? (
-                  <div className="space-y-4 animate-fade-in">
-                    <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/8 dark:bg-indigo-500/10 p-3.5 space-y-1.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-start gap-2.5 min-w-0">
-                          <MailCheck className="h-4 w-4 text-indigo-500 dark:text-indigo-400 shrink-0 mt-0.5" />
-                          <div className="min-w-0">
-                            <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-200">
-                              Verify your email address
-                            </p>
-                            <p className="text-xs font-mono text-zinc-700 dark:text-zinc-300 truncate mt-0.5">
-                              {email.trim()}
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRegisterStep('details');
-                            setOtp('');
-                            setOtpInfo(null);
-                            setError(null);
-                          }}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-300 dark:hover:text-indigo-200 shrink-0 cursor-pointer"
-                        >
-                          <ArrowLeft className="h-3.5 w-3.5" />
-                          <span>Edit</span>
-                        </button>
-                      </div>
-                      {otpInfo && (
-                        <p className="text-[11px] text-zinc-600 dark:text-zinc-400">{otpInfo}</p>
-                      )}
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between mb-2">
-                        <label
-                          htmlFor="auth-otp"
-                          className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
-                        >
-                          6-digit verification code
-                        </label>
+                {/* Interactive live identity preview / readiness strip */}
+                {mode === 'login' ? (
+                  <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 py-2 text-[11px]">
+                    <span className="text-zinc-500 font-medium">Session readiness</span>
+                    <div className="flex items-center gap-3 font-mono">
+                      <span className="inline-flex items-center gap-1.5 text-zinc-700">
                         <span
-                          className={`text-[11px] font-mono tabular-nums ${
-                            otpExpired
-                              ? 'text-rose-500 dark:text-rose-400 font-medium'
-                              : 'text-zinc-500 dark:text-zinc-400'
+                          className={`h-1.5 w-1.5 rounded-full transition-colors ${
+                            email.includes('@') && email.includes('.')
+                              ? 'bg-emerald-500'
+                              : 'bg-zinc-300'
                           }`}
-                        >
-                          {otpExpired ? 'Expired' : formatCountdown(expiresSecondsLeft)}
-                        </span>
-                      </div>
-                      <OtpInput id="auth-otp" value={otp} onChange={setOtp} />
-                    </div>
-
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-zinc-500">Didn&apos;t receive the email?</span>
-                      <button
-                        type="button"
-                        disabled={resending || resendSecondsLeft > 0}
-                        onClick={handleResendOtp}
-                        className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300 disabled:text-zinc-400 dark:disabled:text-zinc-600 disabled:cursor-not-allowed transition cursor-pointer"
-                      >
-                        {resending
-                          ? 'Sending...'
-                          : resendSecondsLeft > 0
-                            ? `Resend in ${resendSecondsLeft}s`
-                            : 'Resend code'}
-                      </button>
+                        />
+                        email
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-zinc-700">
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full transition-colors ${
+                            password.length >= 6 ? 'bg-emerald-500' : 'bg-zinc-300'
+                          }`}
+                        />
+                        pass
+                      </span>
                     </div>
                   </div>
                 ) : (
-                  <>
-                    {mode === 'register' && (
-                      <>
-                        <div>
-                          <div className="flex items-center justify-between mb-1.5">
-                            <label
-                              htmlFor="auth-handle"
-                              className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
-                            >
-                              Handle
-                            </label>
-                            <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500">
-                              a-z, 0-9, _
-                            </span>
-                          </div>
-                          <div className="relative">
-                            <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 dark:text-zinc-500 font-mono text-sm font-medium">
-                              @
-                            </span>
-                            <input
-                              id="auth-handle"
-                              type="text"
-                              required
-                              autoComplete="username"
-                              autoCapitalize="none"
-                              spellCheck={false}
-                              value={handle}
-                              onChange={(e) => handleHandleChange(e.target.value)}
-                              placeholder="your offdrop username"
-                              className={`${inputClass} pl-8 pr-9 font-mono`}
-                            />
-                            <span className="absolute right-3 top-1/2 -translate-y-1/2">
-                              {handleStatus === 'checking' && (
-                                <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
-                              )}
-                              {handleStatus === 'available' && (
-                                <CheckCircle2 className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />
-                              )}
-                              {(handleStatus === 'taken' || handleStatus === 'invalid') && (
-                                <XCircle className="h-4 w-4 text-rose-500 dark:text-rose-400" />
-                              )}
-                            </span>
-                          </div>
-                          {handleHint && (
-                            <p
-                              className={`mt-1.5 text-xs ${
-                                handleStatus === 'available'
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : handleStatus === 'checking'
-                                    ? 'text-zinc-500 dark:text-zinc-400'
-                                    : 'text-rose-600 dark:text-rose-400'
-                              }`}
-                            >
-                              {handleHint}
-                            </p>
-                          )}
+                  registerStep === 'details' && (
+                    <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 py-2.5 animate-fade-in">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="h-8 w-8 rounded-lg border border-zinc-300 bg-[#B6FB96]/45 text-zinc-950 flex items-center justify-center text-xs font-bold shrink-0">
+                          {(displayName.trim() || handle.trim() || '?').charAt(0).toUpperCase()}
                         </div>
-
-                        <div>
-                          <label
-                            htmlFor="auth-display-name"
-                            className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5"
-                          >
-                            Display name
-                          </label>
-                          <input
-                            id="auth-display-name"
-                            type="text"
-                            required
-                            autoComplete="name"
-                            value={displayName}
-                            onChange={(e) => setDisplayName(e.target.value)}
-                            placeholder="Your display name"
-                            className={inputClass}
-                          />
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-zinc-900 truncate">
+                            {displayName.trim() || 'Your Name'}
+                          </p>
+                          <p className="text-[11px] font-mono text-zinc-500 truncate">
+                            @{handle || 'your_handle'}
+                          </p>
                         </div>
-                      </>
-                    )}
-
-                    <div>
-                      <label
-                        htmlFor="auth-email"
-                        className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5"
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-mono font-medium transition-colors ${
+                          handleStatus === 'available'
+                            ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700'
+                            : handleStatus === 'checking'
+                              ? 'border-amber-500/35 bg-amber-500/10 text-amber-700'
+                              : handleStatus === 'taken' || handleStatus === 'invalid'
+                                ? 'border-rose-500/35 bg-rose-500/10 text-rose-700'
+                                : 'border-zinc-200 bg-white text-zinc-500'
+                        }`}
                       >
-                        Email
-                      </label>
-                      <input
-                        id="auth-email"
-                        type="email"
-                        required
-                        autoComplete="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="you@example.com"
-                        className={inputClass}
-                      />
-                      {mode === 'register' && (
-                        <p className="mt-1.5 text-[11px] text-zinc-500">
-                          We&apos;ll send a 6-digit verification code (valid for 5 min).
-                        </p>
-                      )}
+                        {handleStatus === 'available'
+                          ? 'Available'
+                          : handleStatus === 'checking'
+                            ? 'Checking'
+                            : handleStatus === 'taken' || handleStatus === 'invalid'
+                              ? 'Unavailable'
+                              : 'Preview'}
+                      </span>
                     </div>
+                  )
+                )}
 
-                    <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label
-                          htmlFor="auth-password"
-                          className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
-                        >
-                          Password
-                        </label>
-                        {mode === 'login' && (
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  {mode === 'register' && registerStep === 'otp' ? (
+                    <div className="space-y-4 animate-fade-in">
+                      <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/8 p-3.5 space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <MailCheck className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-indigo-800">
+                                Verify your email address
+                              </p>
+                              <p className="text-xs font-mono text-zinc-700 truncate mt-0.5">
+                                {email.trim()}
+                              </p>
+                            </div>
+                          </div>
                           <button
                             type="button"
                             onClick={() => {
+                              setRegisterStep('details');
+                              setOtp('');
+                              setOtpInfo(null);
                               setError(null);
-                              setSuccessNotice(null);
-                              setShowForgotPassword(true);
                             }}
-                            className="text-xs font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300 transition cursor-pointer"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-500 shrink-0 cursor-pointer"
                           >
-                            Forgot password?
+                            <ArrowLeft className="h-3.5 w-3.5" />
+                            <span>Edit</span>
                           </button>
-                        )}
+                        </div>
+                        {otpInfo && <p className="text-[11px] text-zinc-600">{otpInfo}</p>}
                       </div>
-                      <div className="relative">
-                        <input
-                          id="auth-password"
-                          type={showPassword ? 'text' : 'password'}
-                          required
-                          minLength={6}
-                          autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          placeholder="••••••••"
-                          className={`${inputClass} pr-10`}
-                        />
+
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <label
+                            htmlFor="auth-otp"
+                            className="block text-xs font-medium text-zinc-700"
+                          >
+                            6-digit verification code
+                          </label>
+                          <span
+                            className={`text-[11px] font-mono tabular-nums ${
+                              otpExpired ? 'text-rose-600 font-medium' : 'text-zinc-500'
+                            }`}
+                          >
+                            {otpExpired ? 'Expired' : formatCountdown(expiresSecondsLeft)}
+                          </span>
+                        </div>
+                        <OtpInput id="auth-otp" value={otp} onChange={setOtp} tone="light" />
+                      </div>
+
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-zinc-500">Didn&apos;t receive the email?</span>
                         <button
                           type="button"
-                          onClick={() => setShowPassword((prev) => !prev)}
-                          aria-label={showPassword ? 'Hide password' : 'Show password'}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-300 transition cursor-pointer"
+                          disabled={resending || resendSecondsLeft > 0}
+                          onClick={handleResendOtp}
+                          className="font-medium text-indigo-600 hover:text-indigo-500 disabled:text-zinc-400 disabled:cursor-not-allowed transition cursor-pointer"
                         >
-                          {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                          {resending
+                            ? 'Sending...'
+                            : resendSecondsLeft > 0
+                              ? `Resend in ${resendSecondsLeft}s`
+                              : 'Resend code'}
                         </button>
                       </div>
-                      {mode === 'register' && (
-                        <p className="mt-1.5 text-[11px] text-zinc-500">Minimum 6 characters.</p>
-                      )}
                     </div>
-                  </>
-                )}
-
-                {successNotice && (
-                  <div
-                    role="status"
-                    className="flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-700 dark:text-emerald-300"
-                  >
-                    <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-500 dark:text-emerald-400" />
-                    <span>{successNotice}</span>
-                  </div>
-                )}
-
-                {error && (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300"
-                  >
-                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-500 dark:text-rose-400" />
-                    <span>{error}</span>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={
-                    submitting ||
-                    registerBlocked ||
-                    (mode === 'register' && registerStep === 'otp' && (otp.length !== 6 || otpExpired))
-                  }
-                  className="group w-full flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400 active:scale-[0.985] disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 text-sm font-medium text-white shadow-sm shadow-indigo-500/20 transition cursor-pointer"
-                >
-                  {submitting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>
-                        {mode === 'login'
-                          ? 'Signing in...'
-                          : registerStep === 'details'
-                            ? 'Sending code...'
-                            : 'Verifying & creating account...'}
-                      </span>
-                    </>
                   ) : (
                     <>
-                      <span>
-                        {mode === 'login'
-                          ? 'Sign in'
-                          : registerStep === 'details'
-                            ? 'Send verification code'
-                            : 'Verify & Create account'}
-                      </span>
-                      <ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                      {mode === 'register' && (
+                        <>
+                          <div>
+                            <div className="flex items-center justify-between mb-1.5">
+                              <label
+                                htmlFor="auth-handle"
+                                className="block text-xs font-medium text-zinc-700"
+                              >
+                                Handle
+                              </label>
+                              <span className="text-[11px] font-mono text-zinc-400">
+                                a-z, 0-9, _
+                              </span>
+                            </div>
+                            <div className="relative">
+                              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 font-mono text-sm font-medium">
+                                @
+                              </span>
+                              <input
+                                id="auth-handle"
+                                type="text"
+                                required
+                                autoComplete="username"
+                                autoCapitalize="none"
+                                spellCheck={false}
+                                value={handle}
+                                onChange={(e) => handleHandleChange(e.target.value)}
+                                placeholder="your offdrop username"
+                                className={`${inputClass} pl-8 pr-9 font-mono`}
+                              />
+                              <span className="absolute right-3 top-1/2 -translate-y-1/2">
+                                {handleStatus === 'checking' && (
+                                  <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
+                                )}
+                                {handleStatus === 'available' && (
+                                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                                )}
+                                {(handleStatus === 'taken' || handleStatus === 'invalid') && (
+                                  <XCircle className="h-4 w-4 text-rose-500" />
+                                )}
+                              </span>
+                            </div>
+                            {handleHint && (
+                              <p
+                                className={`mt-1.5 text-xs ${
+                                  handleStatus === 'available'
+                                    ? 'text-emerald-600'
+                                    : handleStatus === 'checking'
+                                      ? 'text-zinc-500'
+                                      : 'text-rose-600'
+                                }`}
+                              >
+                                {handleHint}
+                              </p>
+                            )}
+                          </div>
+
+                          <div>
+                            <label
+                              htmlFor="auth-display-name"
+                              className="block text-xs font-medium text-zinc-700 mb-1.5"
+                            >
+                              Display name
+                            </label>
+                            <input
+                              id="auth-display-name"
+                              type="text"
+                              required
+                              autoComplete="name"
+                              value={displayName}
+                              onChange={(e) => setDisplayName(e.target.value)}
+                              placeholder="Your display name"
+                              className={inputClass}
+                            />
+                          </div>
+                        </>
+                      )}
+
+                      <div>
+                        <label
+                          htmlFor="auth-email"
+                          className="block text-xs font-medium text-zinc-700 mb-1.5"
+                        >
+                          Email
+                        </label>
+                        <input
+                          id="auth-email"
+                          type="email"
+                          required
+                          autoComplete="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="you@example.com"
+                          className={inputClass}
+                        />
+                        {mode === 'register' && (
+                          <p className="mt-1.5 text-[11px] text-zinc-500">
+                            We&apos;ll send a 6-digit verification code (valid for 5 min).
+                          </p>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label
+                            htmlFor="auth-password"
+                            className="block text-xs font-medium text-zinc-700"
+                          >
+                            Password
+                          </label>
+                          {mode === 'login' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setError(null);
+                                setSuccessNotice(null);
+                                setShowForgotPassword(true);
+                              }}
+                              className="text-xs font-medium text-zinc-600 hover:text-zinc-950 underline transition cursor-pointer"
+                            >
+                              Forgot password?
+                            </button>
+                          )}
+                        </div>
+                        <div className="relative">
+                          <input
+                            id="auth-password"
+                            type={showPassword ? 'text' : 'password'}
+                            required
+                            minLength={6}
+                            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder="••••••••"
+                            className={`${inputClass} pr-10`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
+                          >
+                            {showPassword ? (
+                              <EyeOff className="h-4 w-4" />
+                            ) : (
+                              <Eye className="h-4 w-4" />
+                            )}
+                          </button>
+                        </div>
+                        {mode === 'register' && (
+                          <p className="mt-1.5 text-[11px] text-zinc-500">Minimum 6 characters.</p>
+                        )}
+                      </div>
                     </>
                   )}
-                </button>
-              </form>
-            </SpotlightCard>
 
-            <p className="text-center text-[11px] text-zinc-500 dark:text-zinc-400">
-              Need help? Contact{' '}
-              <a
-                href="mailto:offdropdev@gmail.com?subject=OffDrop%20Support"
-                className="font-mono text-indigo-600 hover:underline dark:text-indigo-300"
-              >
-                offdropdev@gmail.com
-              </a>
-            </p>
+                  {successNotice && (
+                    <div
+                      role="status"
+                      className="flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-700"
+                    >
+                      <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-600" />
+                      <span>{successNotice}</span>
+                    </div>
+                  )}
+
+                  {error && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-700"
+                    >
+                      <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-500" />
+                      <span>{error}</span>
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={
+                      submitting ||
+                      registerBlocked ||
+                      (mode === 'register' && registerStep === 'otp' && (otp.length !== 6 || otpExpired))
+                    }
+                    className="group w-full flex items-center justify-center gap-2 rounded-xl bg-[#0A0A0E] hover:bg-zinc-800 active:scale-[0.985] disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 text-sm font-medium text-white shadow-sm transition cursor-pointer"
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>
+                          {mode === 'login'
+                            ? 'Logging in...'
+                            : registerStep === 'details'
+                              ? 'Sending code...'
+                              : 'Verifying & creating account...'}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span>
+                          {mode === 'login'
+                            ? 'Log in'
+                            : registerStep === 'details'
+                              ? 'Send verification code'
+                              : 'Verify & Create account'}
+                        </span>
+                        <ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                <p className="mt-4 text-center text-[11px] text-zinc-500">
+                  Need help? Contact{' '}
+                  <a
+                    href="mailto:offdropdev@gmail.com?subject=OffDrop%20Support"
+                    className="font-mono text-zinc-900 underline hover:text-zinc-600"
+                  >
+                    offdropdev@gmail.com
+                  </a>
+                </p>
+              </>
+            )}
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
