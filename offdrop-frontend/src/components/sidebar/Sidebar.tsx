@@ -105,7 +105,7 @@ export function Sidebar({
               onClick={onToggleCollapse}
               title="Expand sidebar"
               aria-label="Expand sidebar"
-              className="group relative flex items-center justify-center rounded-xl p-1 transition hover:bg-zinc-100 dark:hover:bg-zinc-800/70 cursor-pointer"
+              className="group relative flex items-center justify-center rounded-xl p-0.5 transition hover:bg-zinc-100 dark:hover:bg-zinc-800/70 cursor-pointer"
             >
               <BrandLogo size="sm" animated hideWordmark />
             </button>

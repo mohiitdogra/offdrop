@@ -106,7 +106,7 @@ const HERO_LIFT_SPECS: HeroLiftSpec[] = [
 ];
 
 /** Shared radial gradient & risograph grain defs for liquid puddles. */
-function LiquidDefs({
+export function LiquidDefs({
   mintGradId,
   blueGradId,
   grainFilterId,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   ArrowDown,
@@ -15,10 +15,12 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../lib/api';
 import { formatCountdown } from '../../lib/format';
+import { BrandMark } from '../brandLogo/BrandLogo';
 import { ForgotPasswordView } from '../forgotPassword/ForgotPasswordView';
 import { BlackoutTypographyTrack } from '../landing/BlackoutTypographyTrack';
 import { FallingFilesHeap } from '../landing/FallingFilesHeap';
-import { LiquidHeroStage, ScatteredViewportBlobs } from '../landing/LiquidHeroStage';
+import { InteractivePuddle, type PuddleShapeConfig } from '../landing/InteractivePuddle';
+import { LiquidDefs, LiquidHeroStage, ScatteredViewportBlobs } from '../landing/LiquidHeroStage';
 import { TransferFlowStage } from '../landing/TransferFlowStage';
 import { OtpInput } from '../otpInput/OtpInput';
 
@@ -88,33 +90,114 @@ function containsReservedKeyword(raw: string): boolean {
     .some((token) => token.length > 0 && RESERVED_TOKENS.has(token));
 }
 
-function NavbarMark({ inverted = false }: { inverted?: boolean }) {
-  const stroke = inverted ? '#0A0A0E' : '#FFFFFF';
+const MODAL_BLOBS: Array<{
+  id: string;
+  tone: 'mint' | 'blue';
+  className: string;
+  idleClassName: string;
+  shape: PuddleShapeConfig;
+}> = [
+  {
+    id: 'tl-mint',
+    tone: 'mint',
+    className: '-top-9 -left-9 w-28 h-28 sm:-top-12 sm:-left-14 sm:w-36 sm:h-36',
+    idleClassName: 'animate-blob-a',
+    shape: {
+      cx: 60,
+      cy: 60,
+      rx: 40,
+      ry: 35,
+      rotationDeg: -16,
+      lobes: [
+        { freq: 2, amp: 0.1, phase: 0.4 },
+        { freq: 3, amp: 0.07, phase: 1.5 },
+      ],
+      shadowOffset: { x: -3.5, y: 5.5 },
+    },
+  },
+  {
+    id: 'tr-blue',
+    tone: 'blue',
+    className: 'top-14 -right-8 w-24 h-24 sm:top-16 sm:-right-14 sm:w-32 sm:h-32',
+    idleClassName: 'animate-blob-b',
+    shape: {
+      cx: 60,
+      cy: 60,
+      rx: 37,
+      ry: 33,
+      rotationDeg: 18,
+      lobes: [
+        { freq: 2, amp: 0.08, phase: 0.9 },
+        { freq: 3, amp: 0.07, phase: 2.1 },
+      ],
+      shadowOffset: { x: -3.5, y: 5.5 },
+    },
+  },
+  {
+    id: 'bl-blue',
+    tone: 'blue',
+    className: 'bottom-14 -left-8 w-24 h-24 sm:bottom-16 sm:-left-12 sm:w-30 sm:h-30',
+    idleClassName: 'animate-blob-c',
+    shape: {
+      cx: 60,
+      cy: 60,
+      rx: 34,
+      ry: 31,
+      rotationDeg: 12,
+      lobes: [
+        { freq: 2, amp: 0.11, phase: 1.1 },
+        { freq: 3, amp: 0.07, phase: 0.3 },
+      ],
+      shadowOffset: { x: -3, y: 5 },
+    },
+  },
+  {
+    id: 'br-mint',
+    tone: 'mint',
+    className: '-bottom-8 -right-8 w-26 h-26 sm:-bottom-11 sm:-right-12 sm:w-34 sm:h-34',
+    idleClassName: 'animate-blob-a',
+    shape: {
+      cx: 60,
+      cy: 60,
+      rx: 38,
+      ry: 32,
+      rotationDeg: -20,
+      lobes: [
+        { freq: 2, amp: 0.12, phase: 0.6 },
+        { freq: 3, amp: 0.08, phase: 2.2 },
+      ],
+      shadowOffset: { x: -3.5, y: 5.5 },
+    },
+  },
+];
+
+function AuthModalBackdropBlobs() {
+  const uid = useId().replace(/:/g, '');
+  const mintGradId = `${uid}-modal-mint`;
+  const blueGradId = `${uid}-modal-blue`;
+
   return (
-    <div
-      className={`h-9 w-9 rounded-[3px] flex items-center justify-center shadow-xs shrink-0 transition-colors duration-300 ${
-        inverted ? 'bg-white text-[#0A0A0E]' : 'bg-[#0A0A0E] text-white'
-      }`}
-      aria-hidden="true"
-    >
-      <svg viewBox="0 0 32 32" fill="none" className="h-5 w-5">
-        <path
-          d="M7.5 20.5v2.8A2.2 2.2 0 0 0 9.7 25.5h12.6a2.2 2.2 0 0 0 2.2-2.2v-2.8"
-          stroke={stroke}
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path d="M16 6.5v12" stroke={stroke} strokeWidth="2.2" strokeLinecap="round" />
-        <path
-          d="m11.5 14.5 4.5 4.5 4.5-4.5"
-          stroke={stroke}
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx="24.5" cy="7.5" r="2.4" fill="#65E45E" />
-      </svg>
+    <div className="pointer-events-none absolute inset-0 z-0 select-none" aria-hidden="true">
+      {MODAL_BLOBS.map((blob) => (
+        <div key={blob.id} className={`absolute ${blob.className}`}>
+          <svg
+            viewBox="0 0 120 120"
+            className="w-full h-full overflow-visible pointer-events-none"
+            aria-hidden="true"
+          >
+            <defs>
+              <LiquidDefs mintGradId={mintGradId} blueGradId={blueGradId} />
+            </defs>
+            <InteractivePuddle
+              shape={blob.shape}
+              tone={blob.tone}
+              gradId={blob.tone === 'mint' ? mintGradId : blueGradId}
+              strokeWidth={2.2}
+              idleClassName={blob.idleClassName}
+            />
+          </svg>
+        </div>
+      ))}
     </div>
   );
 }
@@ -515,13 +598,13 @@ export function AuthScreen() {
     (handleStatus === 'taken' || handleStatus === 'invalid' || handleStatus === 'checking');
 
   const inputClass =
-    'w-full rounded-xl border border-zinc-200 bg-zinc-50/80 px-3.5 py-2.5 text-sm text-zinc-950 placeholder:text-zinc-400 focus:border-zinc-950 focus:bg-white focus:outline-none transition';
+    'w-full rounded-xl border-[1.5px] border-zinc-300 bg-zinc-50/70 px-3.5 py-2 text-sm text-[#0A0A0E] placeholder:text-zinc-400 focus:border-[#0A0A0E] focus:bg-white focus:outline-none transition';
 
   return (
     <div ref={runwayRef} className="relative h-[1050svh] bg-white text-zinc-950 overflow-x-clip">
       {/* Clean Minimal Fixed Navbar (adapts to dark when files fill screen) */}
       <header className="fixed top-0 inset-x-0 z-40 pointer-events-none">
-        <div className="w-full max-w-6xl mx-auto px-5 sm:px-8 lg:px-10 py-5 sm:py-6 flex items-center justify-between">
+        <div className="w-full max-w-6xl mx-auto px-5 sm:px-8 lg:px-10 py-4 sm:py-5 flex items-center justify-between">
           <a
             href="#top"
             onClick={(e) => {
@@ -529,9 +612,12 @@ export function AuthScreen() {
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             aria-label="offDrop home"
-            className="pointer-events-auto inline-flex items-center focus-visible:outline-2 focus-visible:outline-indigo-500 rounded-[3px]"
+            className="pointer-events-auto inline-flex items-center focus-visible:outline-2 focus-visible:outline-indigo-500 rounded-xl"
           >
-            <NavbarMark inverted={headerDark} />
+            <BrandMark
+              size="nav"
+              className="drop-shadow-xs transition-transform duration-200 hover:scale-[1.03]"
+            />
           </a>
 
           <div className="pointer-events-auto flex items-center gap-4 sm:gap-6">
@@ -609,24 +695,27 @@ export function AuthScreen() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="offdrop-auth-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/45 backdrop-blur-xs animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden p-3 sm:p-4 bg-[#0A0A0E]/50 backdrop-blur-xs animate-fade-in"
           onClick={(e) => {
             if (e.target === e.currentTarget) closeModal();
           }}
         >
-          <div className="relative w-full max-w-md max-h-[92svh] overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-6 sm:p-7 shadow-2xl text-zinc-950">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between gap-3 mb-5">
+          <div className="relative w-full max-w-md">
+            <AuthModalBackdropBlobs />
+
+            <div className="relative z-10 w-full max-h-[93svh] flex flex-col overflow-hidden rounded-2xl border-2 border-[#0A0A0E] bg-white text-[#0A0A0E] shadow-[5px_5px_0px_#0A0A0E] sm:shadow-[7px_7px_0px_#0A0A0E]">
+              {/* Clean Anchored Modal Header */}
+              <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-3.5 border-b border-zinc-200 bg-white shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
-                <NavbarMark />
+                <BrandMark size="sm" />
                 <div className="min-w-0">
                   <h2
                     id="offdrop-auth-title"
-                    className="text-sm font-bold tracking-tight text-zinc-950 leading-tight"
+                    className="font-display text-base font-bold tracking-tight text-[#0A0A0E] leading-tight"
                   >
                     offDrop
                   </h2>
-                  <p className="text-[11px] text-zinc-500 truncate">
+                  <p className="text-[11px] font-medium text-zinc-500 truncate">
                     {showForgotPassword
                       ? 'Reset your password'
                       : mode === 'login'
@@ -641,420 +730,428 @@ export function AuthScreen() {
                 onClick={closeModal}
                 disabled={submitting}
                 aria-label="Close authentication modal"
-                className="h-8 w-8 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-600 hover:text-zinc-950 flex items-center justify-center transition cursor-pointer disabled:opacity-50"
+                className="h-8 w-8 rounded-lg border border-zinc-200 bg-zinc-50 hover:border-zinc-300 hover:bg-zinc-100 text-zinc-600 hover:text-[#0A0A0E] flex items-center justify-center transition cursor-pointer disabled:opacity-50"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            {showForgotPassword ? (
-              <ForgotPasswordView
-                embedded
-                initialEmail={email}
-                onBackToSignIn={() => setShowForgotPassword(false)}
-                onResetSuccess={(resetEmail, message) => {
-                  setShowForgotPassword(false);
-                  setMode('login');
-                  setEmail(resetEmail);
-                  setPassword('');
-                  setError(null);
-                  setSuccessNotice(message);
-                }}
-              />
-            ) : (
-              <>
-                {/* Sliding Segmented Tab Switcher */}
-                <div
-                  role="tablist"
-                  aria-label="Authentication mode"
-                  className="relative grid grid-cols-2 rounded-xl bg-zinc-100 p-1 mb-5 border border-zinc-200/80"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-white shadow-xs transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                      mode === 'register' ? 'translate-x-full' : 'translate-x-0'
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={mode === 'login'}
-                    onClick={() => switchMode('login')}
-                    className={`relative z-10 py-2 text-sm font-medium rounded-lg transition-colors cursor-pointer ${
-                      mode === 'login' ? 'text-zinc-950' : 'text-zinc-500 hover:text-zinc-900'
-                    }`}
+            <div className="flex-1 overflow-y-auto ink-modal-scroll px-4 pt-3 pb-4 sm:px-6 sm:pt-4 sm:pb-5">
+              {showForgotPassword ? (
+                <ForgotPasswordView
+                  embedded
+                  initialEmail={email}
+                  onBackToSignIn={() => setShowForgotPassword(false)}
+                  onResetSuccess={(resetEmail, message) => {
+                    setShowForgotPassword(false);
+                    setMode('login');
+                    setEmail(resetEmail);
+                    setPassword('');
+                    setError(null);
+                    setSuccessNotice(message);
+                  }}
+                />
+              ) : (
+                <>
+                  {/* Sliding Segmented Tab Switcher */}
+                  <div
+                    role="tablist"
+                    aria-label="Authentication mode"
+                    className="relative grid grid-cols-2 rounded-xl border-[1.5px] border-[#0A0A0E] bg-[#F4F4F5] p-1 mb-3"
                   >
-                    Log in
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={mode === 'register'}
-                    onClick={() => switchMode('register')}
-                    className={`relative z-10 py-2 text-sm font-medium rounded-lg transition-colors cursor-pointer ${
-                      mode === 'register' ? 'text-zinc-950' : 'text-zinc-500 hover:text-zinc-900'
-                    }`}
-                  >
-                    Create account
-                  </button>
-                </div>
-
-                {/* Interactive live identity preview / readiness strip */}
-                {mode === 'login' ? (
-                  <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 py-2 text-[11px]">
-                    <span className="text-zinc-500 font-medium">Session readiness</span>
-                    <div className="flex items-center gap-3 font-mono">
-                      <span className="inline-flex items-center gap-1.5 text-zinc-700">
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full transition-colors ${
-                            email.includes('@') && email.includes('.')
-                              ? 'bg-emerald-500'
-                              : 'bg-zinc-300'
-                          }`}
-                        />
-                        email
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 text-zinc-700">
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full transition-colors ${
-                            password.length >= 6 ? 'bg-emerald-500' : 'bg-zinc-300'
-                          }`}
-                        />
-                        pass
-                      </span>
-                    </div>
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-[#0A0A0E] shadow-xs transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                        mode === 'register' ? 'translate-x-full' : 'translate-x-0'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mode === 'login'}
+                      onClick={() => switchMode('login')}
+                      className={`relative z-10 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
+                        mode === 'login' ? 'text-white' : 'text-zinc-600 hover:text-[#0A0A0E]'
+                      }`}
+                    >
+                      Log in
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mode === 'register'}
+                      onClick={() => switchMode('register')}
+                      className={`relative z-10 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
+                        mode === 'register' ? 'text-white' : 'text-zinc-600 hover:text-[#0A0A0E]'
+                      }`}
+                    >
+                      Create account
+                    </button>
                   </div>
-                ) : (
-                  registerStep === 'details' && (
-                    <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 py-2.5 animate-fade-in">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="h-8 w-8 rounded-lg border border-zinc-300 bg-[#B6FB96]/45 text-zinc-950 flex items-center justify-center text-xs font-bold shrink-0">
-                          {(displayName.trim() || handle.trim() || '?').charAt(0).toUpperCase()}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-zinc-900 truncate">
-                            {displayName.trim() || 'Your Name'}
-                          </p>
-                          <p className="text-[11px] font-mono text-zinc-500 truncate">
-                            @{handle || 'your_handle'}
-                          </p>
-                        </div>
-                      </div>
-                      <span
-                        className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-mono font-medium transition-colors ${
-                          handleStatus === 'available'
-                            ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700'
-                            : handleStatus === 'checking'
-                              ? 'border-amber-500/35 bg-amber-500/10 text-amber-700'
-                              : handleStatus === 'taken' || handleStatus === 'invalid'
-                                ? 'border-rose-500/35 bg-rose-500/10 text-rose-700'
-                                : 'border-zinc-200 bg-white text-zinc-500'
-                        }`}
-                      >
-                        {handleStatus === 'available'
-                          ? 'Available'
-                          : handleStatus === 'checking'
-                            ? 'Checking'
-                            : handleStatus === 'taken' || handleStatus === 'invalid'
-                              ? 'Unavailable'
-                              : 'Preview'}
+
+                  {/* Interactive live identity preview / readiness strip */}
+                  {mode === 'login' ? (
+                    <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-zinc-50/90 px-3 py-2 text-[11px]">
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                        Session check
                       </span>
-                    </div>
-                  )
-                )}
-
-                <form onSubmit={handleSubmit} className="space-y-4">
-                  {mode === 'register' && registerStep === 'otp' ? (
-                    <div className="space-y-4 animate-fade-in">
-                      <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/8 p-3.5 space-y-1.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-start gap-2.5 min-w-0">
-                            <MailCheck className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
-                            <div className="min-w-0">
-                              <p className="text-xs font-semibold text-indigo-800">
-                                Verify your email address
-                              </p>
-                              <p className="text-xs font-mono text-zinc-700 truncate mt-0.5">
-                                {email.trim()}
-                              </p>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRegisterStep('details');
-                              setOtp('');
-                              setOtpInfo(null);
-                              setError(null);
-                            }}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-500 shrink-0 cursor-pointer"
-                          >
-                            <ArrowLeft className="h-3.5 w-3.5" />
-                            <span>Edit</span>
-                          </button>
-                        </div>
-                        {otpInfo && <p className="text-[11px] text-zinc-600">{otpInfo}</p>}
-                      </div>
-
-                      <div>
-                        <div className="flex items-center justify-between mb-2">
-                          <label
-                            htmlFor="auth-otp"
-                            className="block text-xs font-medium text-zinc-700"
-                          >
-                            6-digit verification code
-                          </label>
+                      <div className="flex items-center gap-3 font-mono">
+                        <span className="inline-flex items-center gap-1.5 text-[#0A0A0E]">
                           <span
-                            className={`text-[11px] font-mono tabular-nums ${
-                              otpExpired ? 'text-rose-600 font-medium' : 'text-zinc-500'
+                            className={`h-2 w-2 rounded-full transition-colors ${
+                              email.includes('@') && email.includes('.')
+                                ? 'bg-emerald-500'
+                                : 'bg-zinc-300'
                             }`}
-                          >
-                            {otpExpired ? 'Expired' : formatCountdown(expiresSecondsLeft)}
-                          </span>
-                        </div>
-                        <OtpInput id="auth-otp" value={otp} onChange={setOtp} tone="light" />
-                      </div>
-
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-zinc-500">Didn&apos;t receive the email?</span>
-                        <button
-                          type="button"
-                          disabled={resending || resendSecondsLeft > 0}
-                          onClick={handleResendOtp}
-                          className="font-medium text-indigo-600 hover:text-indigo-500 disabled:text-zinc-400 disabled:cursor-not-allowed transition cursor-pointer"
-                        >
-                          {resending
-                            ? 'Sending...'
-                            : resendSecondsLeft > 0
-                              ? `Resend in ${resendSecondsLeft}s`
-                              : 'Resend code'}
-                        </button>
+                          />
+                          email
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 text-[#0A0A0E]">
+                          <span
+                            className={`h-2 w-2 rounded-full transition-colors ${
+                              password.length >= 6 ? 'bg-emerald-500' : 'bg-zinc-300'
+                            }`}
+                          />
+                          pass
+                        </span>
                       </div>
                     </div>
                   ) : (
-                    <>
-                      {mode === 'register' && (
-                        <>
-                          <div>
-                            <div className="flex items-center justify-between mb-1.5">
-                              <label
-                                htmlFor="auth-handle"
-                                className="block text-xs font-medium text-zinc-700"
-                              >
-                                Handle
-                              </label>
-                              <span className="text-[11px] font-mono text-zinc-400">
-                                a-z, 0-9, _
-                              </span>
-                            </div>
-                            <div className="relative">
-                              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 font-mono text-sm font-medium">
-                                @
-                              </span>
-                              <input
-                                id="auth-handle"
-                                type="text"
-                                required
-                                autoComplete="username"
-                                autoCapitalize="none"
-                                spellCheck={false}
-                                value={handle}
-                                onChange={(e) => handleHandleChange(e.target.value)}
-                                placeholder="your offdrop username"
-                                className={`${inputClass} pl-8 pr-9 font-mono`}
-                              />
-                              <span className="absolute right-3 top-1/2 -translate-y-1/2">
-                                {handleStatus === 'checking' && (
-                                  <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
-                                )}
-                                {handleStatus === 'available' && (
-                                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                                )}
-                                {(handleStatus === 'taken' || handleStatus === 'invalid') && (
-                                  <XCircle className="h-4 w-4 text-rose-500" />
-                                )}
-                              </span>
-                            </div>
-                            {handleHint && (
-                              <p
-                                className={`mt-1.5 text-xs ${
-                                  handleStatus === 'available'
-                                    ? 'text-emerald-600'
-                                    : handleStatus === 'checking'
-                                      ? 'text-zinc-500'
-                                      : 'text-rose-600'
-                                }`}
-                              >
-                                {handleHint}
-                              </p>
-                            )}
+                    registerStep === 'details' && (
+                      <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50/90 px-3 py-2 animate-fade-in">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="h-8 w-8 rounded-lg border-[1.5px] border-[#0A0A0E] bg-white text-[#0A0A0E] flex items-center justify-center font-display text-xs font-bold shrink-0">
+                            {(displayName.trim() || handle.trim() || '?').charAt(0).toUpperCase()}
                           </div>
-
-                          <div>
-                            <label
-                              htmlFor="auth-display-name"
-                              className="block text-xs font-medium text-zinc-700 mb-1.5"
-                            >
-                              Display name
-                            </label>
-                            <input
-                              id="auth-display-name"
-                              type="text"
-                              required
-                              autoComplete="name"
-                              value={displayName}
-                              onChange={(e) => setDisplayName(e.target.value)}
-                              placeholder="Your display name"
-                              className={inputClass}
-                            />
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[#0A0A0E] truncate">
+                              {displayName.trim() || 'Your Name'}
+                            </p>
+                            <p className="text-[11px] font-mono text-zinc-500 truncate">
+                              @{handle || 'your_handle'}
+                            </p>
                           </div>
-                        </>
-                      )}
-
-                      <div>
-                        <label
-                          htmlFor="auth-email"
-                          className="block text-xs font-medium text-zinc-700 mb-1.5"
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider transition-colors ${
+                            handleStatus === 'available'
+                              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700'
+                              : handleStatus === 'checking'
+                                ? 'border-amber-500/40 bg-amber-100 text-amber-800'
+                                : handleStatus === 'taken' || handleStatus === 'invalid'
+                                  ? 'border-rose-500/40 bg-rose-100 text-rose-700'
+                                  : 'border-zinc-200 bg-white text-zinc-500'
+                          }`}
                         >
-                          Email
-                        </label>
-                        <input
-                          id="auth-email"
-                          type="email"
-                          required
-                          autoComplete="email"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          placeholder="you@example.com"
-                          className={inputClass}
-                        />
-                        {mode === 'register' && (
-                          <p className="mt-1.5 text-[11px] text-zinc-500">
-                            We&apos;ll send a 6-digit verification code (valid for 5 min).
-                          </p>
-                        )}
+                          {handleStatus === 'available'
+                            ? 'Ready'
+                            : handleStatus === 'checking'
+                              ? 'Checking'
+                              : handleStatus === 'taken' || handleStatus === 'invalid'
+                                ? 'Taken'
+                                : 'Preview'}
+                        </span>
                       </div>
+                    )
+                  )}
 
-                      <div>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <label
-                            htmlFor="auth-password"
-                            className="block text-xs font-medium text-zinc-700"
-                          >
-                            Password
-                          </label>
-                          {mode === 'login' && (
+                  <form onSubmit={handleSubmit} className="space-y-2.5 sm:space-y-3">
+                    {mode === 'register' && registerStep === 'otp' ? (
+                      <div className="space-y-4 animate-fade-in">
+                        <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 space-y-1.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-start gap-2.5 min-w-0">
+                              <MailCheck className="h-4 w-4 text-[#0A0A0E] shrink-0 mt-0.5" />
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-[#0A0A0E]">
+                                  Verify your email address
+                                </p>
+                                <p className="text-xs font-mono text-zinc-700 truncate mt-0.5">
+                                  {email.trim()}
+                                </p>
+                              </div>
+                            </div>
                             <button
                               type="button"
                               onClick={() => {
+                                setRegisterStep('details');
+                                setOtp('');
+                                setOtpInfo(null);
                                 setError(null);
-                                setSuccessNotice(null);
-                                setShowForgotPassword(true);
                               }}
-                              className="text-xs font-medium text-zinc-600 hover:text-zinc-950 underline transition cursor-pointer"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#0A0A0E] underline hover:text-zinc-600 shrink-0 cursor-pointer"
                             >
-                              Forgot password?
+                              <ArrowLeft className="h-3.5 w-3.5" />
+                              <span>Edit</span>
                             </button>
-                          )}
+                          </div>
+                          {otpInfo && <p className="text-[11px] text-zinc-600">{otpInfo}</p>}
                         </div>
-                        <div className="relative">
-                          <input
-                            id="auth-password"
-                            type={showPassword ? 'text' : 'password'}
-                            required
-                            minLength={6}
-                            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            placeholder="••••••••"
-                            className={`${inputClass} pr-10`}
-                          />
+
+                        <div>
+                          <div className="flex items-center justify-between mb-2">
+                            <label
+                              htmlFor="auth-otp"
+                              className="block text-xs font-semibold text-[#0A0A0E]"
+                            >
+                              6-digit verification code
+                            </label>
+                            <span
+                              className={`text-[11px] font-mono tabular-nums ${
+                                otpExpired ? 'text-rose-600 font-semibold' : 'text-zinc-500'
+                              }`}
+                            >
+                              {otpExpired ? 'Expired' : formatCountdown(expiresSecondsLeft)}
+                            </span>
+                          </div>
+                          <OtpInput id="auth-otp" value={otp} onChange={setOtp} tone="light" />
+                        </div>
+
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-zinc-500">Didn&apos;t receive the email?</span>
                           <button
                             type="button"
-                            onClick={() => setShowPassword((prev) => !prev)}
-                            aria-label={showPassword ? 'Hide password' : 'Show password'}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-zinc-400 hover:text-zinc-700 transition cursor-pointer"
+                            disabled={resending || resendSecondsLeft > 0}
+                            onClick={handleResendOtp}
+                            className="font-semibold text-[#0A0A0E] underline hover:text-zinc-600 disabled:text-zinc-400 disabled:no-underline disabled:cursor-not-allowed transition cursor-pointer"
                           >
-                            {showPassword ? (
-                              <EyeOff className="h-4 w-4" />
-                            ) : (
-                              <Eye className="h-4 w-4" />
-                            )}
+                            {resending
+                              ? 'Sending...'
+                              : resendSecondsLeft > 0
+                                ? `Resend in ${resendSecondsLeft}s`
+                                : 'Resend code'}
                           </button>
                         </div>
-                        {mode === 'register' && (
-                          <p className="mt-1.5 text-[11px] text-zinc-500">Minimum 6 characters.</p>
-                        )}
                       </div>
-                    </>
-                  )}
-
-                  {successNotice && (
-                    <div
-                      role="status"
-                      className="flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-700"
-                    >
-                      <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-600" />
-                      <span>{successNotice}</span>
-                    </div>
-                  )}
-
-                  {error && (
-                    <div
-                      role="alert"
-                      className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-700"
-                    >
-                      <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-500" />
-                      <span>{error}</span>
-                    </div>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={
-                      submitting ||
-                      registerBlocked ||
-                      (mode === 'register' && registerStep === 'otp' && (otp.length !== 6 || otpExpired))
-                    }
-                    className="group w-full flex items-center justify-center gap-2 rounded-xl bg-[#0A0A0E] hover:bg-zinc-800 active:scale-[0.985] disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 text-sm font-medium text-white shadow-sm transition cursor-pointer"
-                  >
-                    {submitting ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>
-                          {mode === 'login'
-                            ? 'Logging in...'
-                            : registerStep === 'details'
-                              ? 'Sending code...'
-                              : 'Verifying & creating account...'}
-                        </span>
-                      </>
                     ) : (
                       <>
-                        <span>
-                          {mode === 'login'
-                            ? 'Log in'
-                            : registerStep === 'details'
-                              ? 'Send verification code'
-                              : 'Verify & Create account'}
-                        </span>
-                        <ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                        {mode === 'register' && (
+                          <>
+                            <div>
+                              <div className="flex items-center justify-between mb-1">
+                                <label
+                                  htmlFor="auth-handle"
+                                  className="block text-xs font-semibold text-[#0A0A0E]"
+                                >
+                                  Handle
+                                </label>
+                                <span className="text-[11px] font-mono text-zinc-400">
+                                  a-z, 0-9, _
+                                </span>
+                              </div>
+                              <div className="relative">
+                                <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 font-mono text-sm font-medium">
+                                  @
+                                </span>
+                                <input
+                                  id="auth-handle"
+                                  type="text"
+                                  required
+                                  autoComplete="username"
+                                  autoCapitalize="none"
+                                  spellCheck={false}
+                                  value={handle}
+                                  onChange={(e) => handleHandleChange(e.target.value)}
+                                  placeholder="your offdrop username"
+                                  className={`${inputClass} pl-8 pr-9 font-mono`}
+                                />
+                                <span className="absolute right-3 top-1/2 -translate-y-1/2">
+                                  {handleStatus === 'checking' && (
+                                    <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
+                                  )}
+                                  {handleStatus === 'available' && (
+                                    <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                                  )}
+                                  {(handleStatus === 'taken' || handleStatus === 'invalid') && (
+                                    <XCircle className="h-4 w-4 text-rose-500" />
+                                  )}
+                                </span>
+                              </div>
+                              {handleHint && (
+                                <p
+                                  className={`mt-1 text-xs ${
+                                    handleStatus === 'available'
+                                      ? 'text-emerald-600'
+                                      : handleStatus === 'checking'
+                                        ? 'text-zinc-500'
+                                        : 'text-rose-600'
+                                  }`}
+                                >
+                                  {handleHint}
+                                </p>
+                              )}
+                            </div>
+
+                            <div>
+                              <label
+                                htmlFor="auth-display-name"
+                                className="block text-xs font-semibold text-[#0A0A0E] mb-1"
+                              >
+                                Display name
+                              </label>
+                              <input
+                                id="auth-display-name"
+                                type="text"
+                                required
+                                autoComplete="name"
+                                value={displayName}
+                                onChange={(e) => setDisplayName(e.target.value)}
+                                placeholder="Your display name"
+                                className={inputClass}
+                              />
+                            </div>
+                          </>
+                        )}
+
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <label
+                              htmlFor="auth-email"
+                              className="block text-xs font-semibold text-[#0A0A0E]"
+                            >
+                              Email
+                            </label>
+                            {mode === 'register' && (
+                              <span className="text-[11px] font-mono text-zinc-400">
+                                6-digit code · 5m
+                              </span>
+                            )}
+                          </div>
+                          <input
+                            id="auth-email"
+                            type="email"
+                            required
+                            autoComplete="email"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            placeholder="you@example.com"
+                            className={inputClass}
+                          />
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <label
+                              htmlFor="auth-password"
+                              className="block text-xs font-semibold text-[#0A0A0E]"
+                            >
+                              Password
+                            </label>
+                            {mode === 'login' ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setError(null);
+                                  setSuccessNotice(null);
+                                  setShowForgotPassword(true);
+                                }}
+                                className="text-xs font-semibold text-zinc-600 hover:text-[#0A0A0E] underline transition cursor-pointer"
+                              >
+                                Forgot password?
+                              </button>
+                            ) : (
+                              <span className="text-[11px] font-mono text-zinc-400">
+                                min 6 chars
+                              </span>
+                            )}
+                          </div>
+                          <div className="relative">
+                            <input
+                              id="auth-password"
+                              type={showPassword ? 'text' : 'password'}
+                              required
+                              minLength={6}
+                              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                              value={password}
+                              onChange={(e) => setPassword(e.target.value)}
+                              placeholder="••••••••"
+                              className={`${inputClass} pr-10`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowPassword((prev) => !prev)}
+                              aria-label={showPassword ? 'Hide password' : 'Show password'}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-zinc-400 hover:text-[#0A0A0E] transition cursor-pointer"
+                            >
+                              {showPassword ? (
+                                <EyeOff className="h-4 w-4" />
+                              ) : (
+                                <Eye className="h-4 w-4" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
                       </>
                     )}
-                  </button>
-                </form>
 
-                <p className="mt-4 text-center text-[11px] text-zinc-500">
-                  Need help? Contact{' '}
-                  <a
-                    href="mailto:offdropdev@gmail.com?subject=OffDrop%20Support"
-                    className="font-mono text-zinc-900 underline hover:text-zinc-600"
-                  >
-                    offdropdev@gmail.com
-                  </a>
-                </p>
-              </>
-            )}
+                    {successNotice && (
+                      <div
+                        role="status"
+                        className="flex items-start gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-800"
+                      >
+                        <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-600" />
+                        <span>{successNotice}</span>
+                      </div>
+                    )}
+
+                    {error && (
+                      <div
+                        role="alert"
+                        className="flex items-start gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-700"
+                      >
+                        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-500" />
+                        <span>{error}</span>
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={
+                        submitting ||
+                        registerBlocked ||
+                        (mode === 'register' && registerStep === 'otp' && (otp.length !== 6 || otpExpired))
+                      }
+                      className="group w-full flex items-center justify-center gap-2 rounded-xl bg-[#0A0A0E] hover:bg-zinc-800 active:scale-[0.985] disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition cursor-pointer"
+                    >
+                      {submitting ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>
+                            {mode === 'login'
+                              ? 'Logging in...'
+                              : registerStep === 'details'
+                                ? 'Sending code...'
+                                : 'Verifying & creating account...'}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span>
+                            {mode === 'login'
+                              ? 'Log in'
+                              : registerStep === 'details'
+                                ? 'Send verification code'
+                                : 'Verify & Create account'}
+                          </span>
+                          <ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                        </>
+                      )}
+                    </button>
+                  </form>
+
+                  <p className="mt-3 text-center text-[11px] text-zinc-500">
+                    Need help? Contact{' '}
+                    <a
+                      href="mailto:offdropdev@gmail.com?subject=OffDrop%20Support"
+                      className="font-mono font-medium text-[#0A0A0E] underline hover:text-zinc-600"
+                    >
+                      offdropdev@gmail.com
+                    </a>
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
           </div>
         </div>
       )}

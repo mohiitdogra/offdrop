@@ -111,7 +111,7 @@ export function ForgotPasswordView({
   };
 
   const inputClass = embedded
-    ? 'w-full rounded-xl border border-zinc-200 bg-zinc-50/70 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-950 focus:bg-white focus:outline-none transition'
+    ? 'w-full rounded-xl border-[1.5px] border-zinc-300 bg-zinc-50/70 px-3.5 py-2 text-sm text-[#0A0A0E] placeholder:text-zinc-400 focus:border-[#0A0A0E] focus:bg-white focus:outline-none transition'
     : 'w-full rounded-xl border border-zinc-200 bg-zinc-50/70 dark:border-zinc-800 dark:bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:border-indigo-500 focus:bg-white dark:focus:bg-zinc-950 focus:outline-none transition';
 
   const cardContent = (
@@ -131,7 +131,7 @@ export function ForgotPasswordView({
         </button>
 
         <span
-          className={`inline-flex items-center gap-1.5 text-[11px] font-medium rounded-full px-2.5 py-0.5 ${
+          className={`inline-flex items-center gap-1.5 text-[11px] font-mono font-medium rounded-full px-2.5 py-0.5 ${
             embedded
               ? 'text-zinc-700 bg-zinc-100 border border-zinc-200'
               : 'text-indigo-600 bg-indigo-500/10 border border-indigo-500/20 dark:text-indigo-300 dark:border-indigo-500/25'
@@ -144,8 +144,8 @@ export function ForgotPasswordView({
 
       <div>
         <h2
-          className={`text-xl font-bold tracking-tight ${
-            embedded ? 'text-zinc-950' : 'text-zinc-900 dark:text-zinc-50'
+          className={`font-display text-xl font-bold tracking-tight ${
+            embedded ? 'text-[#0A0A0E]' : 'text-zinc-900 dark:text-zinc-50'
           }`}
         >
           {step === 'email' ? 'Forgot your password?' : 'Verify & set new password'}
@@ -185,12 +185,28 @@ export function ForgotPasswordView({
           </div>
         ) : (
           <div className="space-y-4 animate-fade-in">
-            <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/8 p-3.5 space-y-1.5">
+            <div
+              className={`rounded-xl p-3.5 space-y-1.5 ${
+                embedded
+                  ? 'border border-zinc-200 bg-zinc-50'
+                  : 'border border-indigo-500/25 bg-indigo-500/8'
+              }`}
+            >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-start gap-2.5 min-w-0">
-                  <MailCheck className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
+                  <MailCheck
+                    className={`h-4 w-4 shrink-0 mt-0.5 ${
+                      embedded ? 'text-[#0A0A0E]' : 'text-indigo-600'
+                    }`}
+                  />
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-indigo-800">Reset code dispatched</p>
+                    <p
+                      className={`text-xs font-semibold ${
+                        embedded ? 'text-[#0A0A0E]' : 'text-indigo-800'
+                      }`}
+                    >
+                      Reset code dispatched
+                    </p>
                     <p className="text-xs font-mono text-zinc-700 truncate mt-0.5">
                       {email.trim()}
                     </p>
@@ -204,7 +220,11 @@ export function ForgotPasswordView({
                     setOtpInfo(null);
                     setError(null);
                   }}
-                  className="text-xs font-medium text-indigo-600 hover:text-indigo-500 shrink-0 cursor-pointer"
+                  className={`text-xs font-semibold shrink-0 cursor-pointer ${
+                    embedded
+                      ? 'text-[#0A0A0E] underline hover:text-zinc-600'
+                      : 'text-indigo-600 hover:text-indigo-500'
+                  }`}
                 >
                   Change
                 </button>
@@ -323,9 +343,9 @@ export function ForgotPasswordView({
         <button
           type="submit"
           disabled={submitting || (step === 'reset' && (otp.length !== 6 || otpExpired))}
-          className={`group w-full flex items-center justify-center gap-2 rounded-xl active:scale-[0.985] disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 text-sm font-medium text-white transition cursor-pointer ${
+          className={`group w-full flex items-center justify-center gap-2 rounded-xl active:scale-[0.985] disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 text-sm font-semibold text-white transition cursor-pointer ${
             embedded
-              ? 'bg-zinc-950 hover:bg-zinc-800 shadow-sm'
+              ? 'bg-[#0A0A0E] hover:bg-zinc-800 shadow-sm'
               : 'bg-indigo-600 hover:bg-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400 shadow-sm shadow-indigo-500/20'
           }`}
         >

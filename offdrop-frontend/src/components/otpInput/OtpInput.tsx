@@ -23,9 +23,9 @@ export function OtpInput({ id, value, onChange, disabled = false, tone = 'auto' 
           const isFilled = digit !== '';
           const cellClass = forceLight
             ? isActive
-              ? 'border-zinc-950 bg-zinc-50 ring-2 ring-zinc-950/15 text-zinc-950'
+              ? 'border-2 border-[#0A0A0E] bg-white ring-2 ring-[#0A0A0E]/12 text-[#0A0A0E]'
               : isFilled
-                ? 'border-zinc-400 bg-white text-zinc-950'
+                ? 'border-[1.5px] border-[#0A0A0E]/60 bg-white text-[#0A0A0E]'
                 : 'border-zinc-200 bg-zinc-50 text-zinc-400'
             : isActive
               ? 'border-indigo-500 bg-indigo-500/5 dark:bg-indigo-500/10 ring-2 ring-indigo-500/25 text-zinc-900 dark:text-zinc-50'
@@ -36,9 +36,9 @@ export function OtpInput({ id, value, onChange, disabled = false, tone = 'auto' 
           return (
             <div
               key={idx}
-              className={`h-12 rounded-xl border flex items-center justify-center font-mono text-lg font-semibold transition ${cellClass}`}
+              className={`h-11 sm:h-12 rounded-xl border flex items-center justify-center font-mono text-lg font-semibold transition ${cellClass}`}
             >
-              {digit || (isActive ? <span className={`h-5 w-0.5 animate-pulse ${forceLight ? 'bg-zinc-950' : 'bg-indigo-500'}`} /> : '·')}
+              {digit || (isActive ? <span className={`h-5 w-0.5 animate-pulse ${forceLight ? 'bg-[#0A0A0E]' : 'bg-indigo-500'}`} /> : '·')}
             </div>
           );
         })}
