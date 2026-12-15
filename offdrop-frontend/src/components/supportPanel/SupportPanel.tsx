@@ -19,25 +19,21 @@ const SUPPORT_EMAIL = 'offdropdev@gmail.com';
 const SUPPORT_TOPICS = [
   {
     icon: Clock,
-    tone: 'text-amber-600 dark:text-amber-400',
     title: 'Expiry windows',
     body: 'Pending drops wait up to 3 days for recipient consent. Once approved, downloads stay unlocked for 24 hours before auto-purging.',
   },
   {
     icon: UploadCloud,
-    tone: 'text-indigo-600 dark:text-indigo-400',
     title: 'Upload caps & blocked types',
     body: 'Send up to 5 files per bundle (25 MB per file, 50 MB total). Executables and scripts (.exe, .bat, .ps1, .sh, etc.) are blocked.',
   },
   {
     icon: ShieldCheck,
-    tone: 'text-emerald-600 dark:text-emerald-400',
     title: 'Account & email OTPs',
     body: 'Signup and password-reset codes expire after 5 minutes. Check spam or promotions if delayed, or use Resend after 60 seconds.',
   },
   {
     icon: Trash2,
-    tone: 'text-rose-600 dark:text-rose-400',
     title: 'Purging & history cleanup',
     body: 'Cancel pending drops from Sent or reject them in Inbox to delete files immediately. Approved bundles and finished history support bulk deletion.',
   },
@@ -62,20 +58,20 @@ export function SupportPanel({ userHandle }: SupportPanelProps) {
 
   return (
     <div className="space-y-5 animate-fade-in">
-      {/* Primary Contact Card */}
-      <section className="rounded-2xl border border-zinc-200/90 bg-white/90 dark:border-zinc-800/90 dark:bg-zinc-900/65 p-5 sm:p-6 shadow-lg shadow-zinc-200/40 dark:shadow-black/25 backdrop-blur-sm space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="h-10 w-10 rounded-xl border border-indigo-500/30 bg-indigo-500/10 flex items-center justify-center text-indigo-600 dark:text-indigo-300 shrink-0">
-              <LifeBuoy className="h-5 w-5" />
+      {/* Direct Contact Card */}
+      <section className="rounded-xl border border-zinc-200/90 bg-white dark:border-zinc-800 dark:bg-[#111114] divide-y divide-zinc-200/80 dark:divide-zinc-800/80">
+        <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="h-9 w-9 rounded-lg border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 flex items-center justify-center text-zinc-600 dark:text-zinc-300 shrink-0">
+              <LifeBuoy className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-50">
+              <h2 className="text-sm sm:text-base font-semibold text-zinc-950 dark:text-zinc-50">
                 Contact OffDrop Support
               </h2>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed max-w-md">
-                Need help with a transfer, OTP delivery, or account issue? Reach out directly via
-                email and include your <span className="font-mono">@handle</span> if relevant.
+                Need help with a transfer, OTP delivery, or account issue? Email us directly and
+                include your <span className="font-mono">@handle</span> if relevant.
               </p>
             </div>
           </div>
@@ -84,16 +80,16 @@ export function SupportPanel({ userHandle }: SupportPanelProps) {
             <button
               type="button"
               onClick={copySupportEmail}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-zinc-700 px-3.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 transition cursor-pointer"
             >
               {copiedEmail ? (
                 <>
                   <Check className="h-3.5 w-3.5 text-emerald-500" />
-                  <span className="text-emerald-600 dark:text-emerald-400">Copied email</span>
+                  <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5 text-zinc-400 dark:text-zinc-500" />
+                  <Copy className="h-3.5 w-3.5 text-zinc-400" />
                   <span>Copy email</span>
                 </>
               )}
@@ -101,7 +97,7 @@ export function SupportPanel({ userHandle }: SupportPanelProps) {
 
             <a
               href={`mailto:${SUPPORT_EMAIL}?subject=${mailtoSubject}`}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400 px-4 py-2 text-xs font-medium text-white shadow-xs shadow-indigo-500/20 transition"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0A0A0E] hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-[#09090B] px-3.5 py-1.5 text-xs font-medium transition"
             >
               <Mail className="h-3.5 w-3.5" />
               <span>Email support</span>
@@ -109,31 +105,29 @@ export function SupportPanel({ userHandle }: SupportPanelProps) {
           </div>
         </div>
 
-        <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/80 dark:border-zinc-800 dark:bg-zinc-950/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="text-zinc-500 dark:text-zinc-400">Direct support address</span>
+        <div className="px-5 py-3 sm:px-6 flex flex-wrap items-center justify-between gap-2 text-xs bg-zinc-50/60 dark:bg-zinc-950/40 rounded-b-xl">
+          <span className="text-zinc-500 dark:text-zinc-400">Support address</span>
           <a
             href={`mailto:${SUPPORT_EMAIL}?subject=${mailtoSubject}`}
-            className="font-mono font-medium text-indigo-600 hover:underline dark:text-indigo-300"
+            className="font-mono font-medium text-zinc-900 hover:underline dark:text-zinc-200"
           >
             {SUPPORT_EMAIL}
           </a>
         </div>
       </section>
 
-      {/* Quick Reference FAQ */}
-      <section className="grid gap-3 sm:grid-cols-2">
+      {/* Architectural 2x2 Reference Grid */}
+      <section className="rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-zinc-200/80 dark:bg-zinc-800/80 grid gap-px sm:grid-cols-2 overflow-hidden">
         {SUPPORT_TOPICS.map((topic) => {
           const Icon = topic.icon;
           return (
             <div
               key={topic.title}
-              className="rounded-2xl border border-zinc-200/85 bg-white/80 dark:border-zinc-800/80 dark:bg-zinc-900/45 p-4 space-y-2"
+              className="bg-white dark:bg-[#111114] p-5 space-y-2"
             >
-              <div className="flex items-center gap-2">
-                <Icon className={`h-4 w-4 ${topic.tone}`} />
-                <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  {topic.title}
-                </h3>
+              <div className="flex items-center gap-2 text-zinc-900 dark:text-zinc-100">
+                <Icon className="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
+                <h3 className="text-sm font-medium">{topic.title}</h3>
               </div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
                 {topic.body}

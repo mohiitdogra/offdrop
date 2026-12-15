@@ -1,6 +1,6 @@
 import offdropLogo from '../../assets/offdrop-logo.png';
 
-export type BrandMarkSize = 'sm' | 'md' | 'lg' | 'nav';
+export type BrandMarkSize = 'xs' | 'sm' | 'md' | 'lg' | 'nav';
 
 interface BrandMarkProps {
   size?: BrandMarkSize;
@@ -9,6 +9,7 @@ interface BrandMarkProps {
 }
 
 const MARK_SIZE_CLASSES: Record<BrandMarkSize, string> = {
+  xs: 'h-8 w-8',
   sm: 'h-11 w-11 sm:h-12 sm:w-12',
   md: 'h-12 w-12 sm:h-[52px] sm:w-[52px]',
   lg: 'h-14 w-14 sm:h-16 sm:w-16',
@@ -34,7 +35,7 @@ export function BrandMark({
 }
 
 interface BrandLogoProps {
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
   animated?: boolean;
   subtitle?: string;
   hideWordmark?: boolean;
@@ -47,7 +48,11 @@ export function BrandLogo({
   hideWordmark = false,
 }: BrandLogoProps) {
   const titleClass =
-    size === 'lg' ? 'text-xl font-bold tracking-tight' : 'text-base font-bold tracking-tight';
+    size === 'lg'
+      ? 'text-xl font-bold tracking-tight'
+      : size === 'xs'
+        ? 'text-[15px] font-bold tracking-tight'
+        : 'text-base font-bold tracking-tight';
 
   return (
     <div className="inline-flex items-center gap-2.5 min-w-0">
@@ -58,7 +63,7 @@ export function BrandLogo({
           <span
             className={`${titleClass} font-display text-zinc-900 dark:text-zinc-50 block leading-tight`}
           >
-            OffDrop
+            offDrop
           </span>
           {subtitle && (
             <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block truncate leading-tight">
