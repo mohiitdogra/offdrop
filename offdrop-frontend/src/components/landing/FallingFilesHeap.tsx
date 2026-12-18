@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 
-type FileKind = 'image' | 'pdf' | 'note';
+type FileKind = 'image' | 'pdf' | 'note' | 'zip';
 type CardTone = 'light' | 'mid' | 'dark';
 
 interface FallingFileSpec {
@@ -48,6 +48,15 @@ const NOTE_NAMES = [
   'quick_note.txt',
 ];
 
+const ZIP_NAMES = [
+  'assets_v2.zip',
+  'project.zip',
+  'exports.zip',
+  'bundle_04.zip',
+  'archive.zip',
+  'release_pkg.zip',
+];
+
 function createSeededRandom(seed: number) {
   let state = seed >>> 0;
   return () => {
@@ -67,7 +76,7 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 
 function generateFileHeap(): FallingFileSpec[] {
   const rand = createSeededRandom(4099);
-  const kinds: FileKind[] = ['image', 'pdf', 'note'];
+  const kinds: FileKind[] = ['image', 'pdf', 'note', 'zip'];
   const items: FallingFileSpec[] = [];
 
   const cols = 8;
@@ -90,8 +99,15 @@ function generateFileHeap(): FallingFileSpec[] {
       const leftPct = -7 + (c / (cols - 1)) * 96 + (rand() - 0.5) * 9;
       const topPct = -8 + (r / (rows - 1)) * 94 + (rand() - 0.5) * 7;
 
-      const kind = kinds[(idx + Math.floor(rand() * 3)) % 3];
-      const names = kind === 'image' ? IMAGE_NAMES : kind === 'pdf' ? PDF_NAMES : NOTE_NAMES;
+      const kind = kinds[(idx + Math.floor(rand() * 4)) % 4];
+      const names =
+        kind === 'image'
+          ? IMAGE_NAMES
+          : kind === 'pdf'
+            ? PDF_NAMES
+            : kind === 'zip'
+              ? ZIP_NAMES
+              : NOTE_NAMES;
       const name = names[Math.floor(rand() * names.length)];
 
       // Early bottom cards include crisp light paper cards; later cards pile dark/black on top
@@ -133,8 +149,15 @@ function generateFileHeap(): FallingFileSpec[] {
   // Final oversized dark avalanche slabs to guarantee zero gaps before full blackout
   for (let k = 0; k < 14; k++) {
     const idx = order++;
-    const kind = kinds[k % 3];
-    const names = kind === 'image' ? IMAGE_NAMES : kind === 'pdf' ? PDF_NAMES : NOTE_NAMES;
+    const kind = kinds[k % 4];
+    const names =
+      kind === 'image'
+        ? IMAGE_NAMES
+        : kind === 'pdf'
+          ? PDF_NAMES
+          : kind === 'zip'
+            ? ZIP_NAMES
+            : NOTE_NAMES;
     const fallStart = 0.68 + (k / 14) * 0.16;
 
     items.push({
@@ -244,6 +267,41 @@ function FileCardFace({ spec }: { spec: FallingFileSpec }) {
           <div className="pt-1 flex gap-1.5">
             <div className={`h-6 w-1/2 rounded-xs ${lineMuted}`} />
             <div className={`h-6 w-1/2 rounded-xs ${lineMuted}`} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (spec.kind === 'zip') {
+    const zipBand = isLight
+      ? spec.accent === 'mint'
+        ? 'bg-[#E9FFD9] border border-[#0A0A0E]'
+        : 'bg-[#E3E7FF] border border-[#0A0A0E]'
+      : isMid
+        ? 'bg-[#191923] border border-[#2A2A37]'
+        : 'bg-[#0B0B10] border border-[#16161F]';
+    const zipTeeth = isLight ? 'bg-[#0A0A0E]' : isMid ? 'bg-zinc-600' : 'bg-[#181822]';
+    return (
+      <div className={`rounded-lg p-3 sm:p-3.5 ${cardShell}`}>
+        <div className="flex items-center justify-between gap-2 mb-2.5">
+          <span className="font-mono text-[9px] sm:text-[10px] font-semibold truncate">
+            {spec.name}
+          </span>
+          <span className={`px-1.5 py-0.5 rounded text-[8px] font-mono font-bold ${badgeClass}`}>
+            ZIP
+          </span>
+        </div>
+        <div className={`rounded-md p-2 flex items-center justify-between gap-2 ${zipBand}`}>
+          <div className="flex flex-col gap-1">
+            <span className={`h-1 w-3 rounded-xs ${zipTeeth}`} />
+            <span className={`h-1 w-3 rounded-xs ml-1.5 ${zipTeeth}`} />
+            <span className={`h-1 w-3 rounded-xs ${zipTeeth}`} />
+            <span className={`h-1 w-3 rounded-xs ml-1.5 ${zipTeeth}`} />
+          </div>
+          <div className="flex-1 space-y-1.5">
+            <div className={`h-1.5 w-full rounded-xs ${lineDark}`} />
+            <div className={`h-1.5 w-3/4 rounded-xs ${lineMuted}`} />
           </div>
         </div>
       </div>

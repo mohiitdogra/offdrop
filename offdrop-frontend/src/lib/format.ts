@@ -1,8 +1,10 @@
+import { BLOCKED_EXTENSIONS } from './fileSafety';
+
 export const UPLOAD_LIMITS = {
   maxFileBytes: 25 * 1024 * 1024,
   maxSubmissionBytes: 50 * 1024 * 1024,
   maxFiles: 5,
-  blockedExtensions: ['.exe', '.bat', '.cmd', '.msi', '.ps1', '.vbs', '.scr', '.com', '.sh'],
+  blockedExtensions: BLOCKED_EXTENSIONS,
 } as const;
 
 export function formatBytes(bytes: number): string {

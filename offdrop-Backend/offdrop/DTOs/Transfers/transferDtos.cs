@@ -22,7 +22,9 @@ public record TransferFileDto(
     string OriginalFileName,
     string ContentType,
     long FileSizeBytes,
-    int DownloadCount
+    int DownloadCount,
+    bool RequiresCaution = false,
+    string? CautionReason = null
 );
 
 public record TransferDto(
@@ -39,7 +41,9 @@ public record TransferDto(
     DateTime ExpiresAt,
     List<TransferFileDto> Files,
     string? Title,
-    string? Description
+    string? Description,
+    bool HasCautionFiles = false,
+    string? CautionMessage = null
 );
 
 public record DeleteTransferFilesRequest(List<Guid> FileIds);

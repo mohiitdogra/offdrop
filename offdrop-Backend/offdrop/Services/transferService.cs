@@ -37,6 +37,7 @@ public class TransferService(
             return (null, "Note cannot exceed 500 characters.", 400);
 
         long totalSize = 0;
+        var blockedSet = new HashSet<string>(_opts.BlockedExtensions, StringComparer.OrdinalIgnoreCase);
         foreach (var file in req.Files)
         {
             if (file.Length == 0)
@@ -45,9 +46,9 @@ public class TransferService(
             if (file.Length > _opts.MaxIndividualFileBytes)
                 return (null, $"'{file.FileName}' exceeds the {_opts.MaxIndividualFileMb} MB individual file limit.", 400);
 
-            var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
-            if (_opts.BlockedExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase))
-                return (null, $"File type '{ext}' is not allowed.", 400);
+            var safetyError = await FileSafetyPolicy.ValidateUploadFileAsync(file, blockedSet, ct);
+            if (safetyError is not null)
+                return (null, safetyError, 400);
 
             totalSize += file.Length;
         }
@@ -369,26 +370,45 @@ public class TransferService(
         return (new FileDownloadResult(stream, file.ContentType, file.OriginalFileName), null, 200);
     }
 
-    private static TransferDto MapToDto(Transfer t) => new(
-        t.Id,
-        t.Sender.Handle,
-        t.Sender.DisplayName,
-        t.Recipient.Handle,
-        t.Recipient.DisplayName,
-        t.Note,
-        t.TotalSizeBytes,
-        t.Status.ToString(),
-        t.CreatedAt,
-        t.ApprovedAt,
-        t.ExpiresAt,
-        t.Files.Select(f => new TransferFileDto(
-            f.Id,
-            f.OriginalFileName,
-            f.ContentType,
-            f.FileSizeBytes,
-            f.DownloadCount
-        )).ToList(),
-        t.Title,
-        t.Description
-    );
+    private static TransferDto MapToDto(Transfer t)
+    {
+        var assessments = new List<(bool RequiresCaution, string? Reason)>(t.Files.Count);
+        var fileDtos = new List<TransferFileDto>(t.Files.Count);
+
+        foreach (var f in t.Files)
+        {
+            var caution = FileSafetyPolicy.AssessFileCaution(f.OriginalFileName, f.ContentType);
+            assessments.Add(caution);
+            fileDtos.Add(new TransferFileDto(
+                f.Id,
+                f.OriginalFileName,
+                f.ContentType,
+                f.FileSizeBytes,
+                f.DownloadCount,
+                caution.RequiresCaution,
+                caution.Reason
+            ));
+        }
+
+        var (hasCautionFiles, cautionMessage) = FileSafetyPolicy.AssessBundleCaution(assessments);
+
+        return new TransferDto(
+            t.Id,
+            t.Sender.Handle,
+            t.Sender.DisplayName,
+            t.Recipient.Handle,
+            t.Recipient.DisplayName,
+            t.Note,
+            t.TotalSizeBytes,
+            t.Status.ToString(),
+            t.CreatedAt,
+            t.ApprovedAt,
+            t.ExpiresAt,
+            fileDtos,
+            t.Title,
+            t.Description,
+            hasCautionFiles,
+            cautionMessage
+        );
+    }
 }

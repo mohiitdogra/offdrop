@@ -30,6 +30,8 @@ export interface TransferFileDto {
   contentType: string;
   fileSizeBytes: number;
   downloadCount: number;
+  requiresCaution?: boolean;
+  cautionReason?: string | null;
 }
 
 export interface TransferDto {
@@ -47,4 +49,6 @@ export interface TransferDto {
   approvedAt?: string | null;
   expiresAt: string;
   files: TransferFileDto[];
+  hasCautionFiles?: boolean;
+  cautionMessage?: string | null;
 }

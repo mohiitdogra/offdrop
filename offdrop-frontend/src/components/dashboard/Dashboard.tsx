@@ -355,7 +355,7 @@ export function Dashboard() {
     },
     send: {
       title: 'Send Drop',
-      subtitle: 'Up to 5 files (50 MB max) to any @handle',
+      subtitle: 'Images, PDFs, notes, .zip & more (up to 5 files, 50 MB max) to any @handle',
     },
     sent: {
       title: 'Sent',

@@ -24,8 +24,8 @@ const SUPPORT_TOPICS = [
   },
   {
     icon: UploadCloud,
-    title: 'Upload caps & blocked types',
-    body: 'Send up to 5 files per bundle (25 MB per file, 50 MB total). Executables and scripts (.exe, .bat, .ps1, .sh, etc.) are blocked.',
+    title: 'Supported & blocked formats',
+    body: 'Send images, PDFs, notes, .zip archives, documents, media & more (up to 5 files, 25 MB/file, 50 MB total). Harmful executables and scripts (.exe, .bat, .ps1, .sh, etc.) are blocked, including inside .zip files, and recipients are warned before accepting archives or unverified formats.',
   },
   {
     icon: ShieldCheck,

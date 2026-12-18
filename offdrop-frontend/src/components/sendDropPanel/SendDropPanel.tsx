@@ -9,6 +9,7 @@ import {
 } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowUpFromLine,
   Check,
   Loader2,
@@ -18,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../../lib/api';
+import { assessBundleSafety, assessFileSafety, isBlockedFile } from '../../lib/fileSafety';
 import { formatBytes, UPLOAD_LIMITS } from '../../lib/format';
 import type { TransferDto } from '../../types/api';
 import { FileIconBadge } from '../fileIcon/FileIconBadge';
@@ -57,6 +59,13 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
   const usagePercent = Math.min(100, (totalBytes / UPLOAD_LIMITS.maxSubmissionBytes) * 100);
   const normalizedRecipient = recipientHandle.trim().replace(/^@+/, '').toLowerCase();
   const isSelfDrop = normalizedRecipient === currentHandle.toLowerCase();
+  const bundleSafety = useMemo(
+    () =>
+      assessBundleSafety(
+        files.map((file) => ({ originalFileName: file.name, contentType: file.type }))
+      ),
+    [files]
+  );
 
   const addFiles = (incoming: FileList | File[]) => {
     setError(null);
@@ -87,10 +96,11 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
         continue;
       }
 
-      const dotIndex = file.name.lastIndexOf('.');
-      const ext = dotIndex >= 0 ? file.name.slice(dotIndex).toLowerCase() : '';
-      if ((UPLOAD_LIMITS.blockedExtensions as readonly string[]).includes(ext)) {
-        issues.push(`File type '${ext}' is blocked for security.`);
+      const { blocked, ext } = isBlockedFile(file.name);
+      if (blocked) {
+        issues.push(
+          `File type '${ext}' is blocked for security because it can execute harmful commands.`
+        );
         continue;
       }
 
@@ -329,12 +339,13 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
             Drop files here or <span className="underline underline-offset-2">browse</span>
           </p>
           <p className="text-xs text-zinc-500 mt-1">
-            Up to {UPLOAD_LIMITS.maxFiles} files · 25 MB/file · 50 MB total · Expires in 3 days if
-            unapproved
+            Images, PDFs, notes, .zip archives &amp; more · Up to {UPLOAD_LIMITS.maxFiles} files · 25 MB/file · 50 MB total · Expires in 3 days
           </p>
           <p className="inline-flex items-center gap-1 text-[11px] text-zinc-400 dark:text-zinc-500 mt-2">
-            <ShieldAlert className="h-3 w-3" />
-            <span>Executables &amp; scripts (.exe, .bat, .ps1, .sh, etc.) are blocked</span>
+            <ShieldAlert className="h-3 w-3 shrink-0" />
+            <span>
+              Harmful executables &amp; scripts (.exe, .bat, .cmd, .ps1, .sh, etc.) are blocked, including inside .zip files
+            </span>
           </p>
         </div>
 
@@ -391,6 +402,7 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
             <ul className="divide-y divide-zinc-200/80 dark:divide-zinc-800/80 rounded-lg border border-zinc-200/90 bg-zinc-50/50 dark:border-zinc-800 dark:bg-zinc-950/60 overflow-hidden">
               {files.map((file, idx) => {
                 const previewUrl = previewUrls[idx];
+                const fileSafety = assessFileSafety(file.name, file.type);
                 return (
                   <li
                     key={`${file.name}-${file.size}-${file.lastModified}-${idx}`}
@@ -412,6 +424,11 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
                       <span className="text-[11px] font-mono text-zinc-500 shrink-0 tabular-nums">
                         {formatBytes(file.size)}
                       </span>
+                      {fileSafety.status === 'caution' && fileSafety.reason && (
+                        <span className="hidden sm:inline-flex items-center rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300 shrink-0">
+                          {fileSafety.reason}
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -425,6 +442,16 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
                 );
               })}
             </ul>
+
+            {bundleSafety.hasCaution && (
+              <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/8 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                <span>
+                  This bundle contains archives or unverified file formats. The recipient will see a
+                  safety notice reminding them to accept only if they trust you.
+                </span>
+              </div>
+            )}
           </div>
         )}
 
