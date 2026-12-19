@@ -51,3 +51,28 @@ public record DeleteTransferFilesRequest(List<Guid> FileIds);
 public record BulkDeleteTransfersRequest(List<Guid> TransferIds);
 
 public record FileDownloadResult(Stream Stream, string ContentType, string OriginalFileName);
+
+public record InitUploadFileItem(
+    string FileName,
+    string? ContentType,
+    long FileSizeBytes
+);
+
+public record InitUploadRequest(
+    string RecipientHandle,
+    string? Title,
+    string? Description,
+    string? Note,
+    List<InitUploadFileItem> Files
+);
+
+public record InitUploadResponse(
+    Guid UploadId,
+    int ChunkSizeBytes
+);
+
+public record UploadChunkResponse(
+    Guid UploadId,
+    int FileIndex,
+    long ReceivedBytes
+);

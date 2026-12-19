@@ -24,17 +24,9 @@ public class TransferService(
         if (req.Files.Count > _opts.MaxFilesPerSubmission)
             return (null, $"You can attach at most {_opts.MaxFilesPerSubmission} files per drop.", 400);
 
-        var title = string.IsNullOrWhiteSpace(req.Title) ? null : req.Title.Trim();
-        if (title is not null && title.Length > 100)
-            return (null, "Bundle title cannot exceed 100 characters.", 400);
-
-        var description = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim();
-        if (description is not null && description.Length > 500)
-            return (null, "Description cannot exceed 500 characters.", 400);
-
-        var note = string.IsNullOrWhiteSpace(req.Note) ? null : req.Note.Trim();
-        if (note is not null && note.Length > 500)
-            return (null, "Note cannot exceed 500 characters.", 400);
+        var (title, description, note, metaError) = NormalizeAndValidateMetadata(req.Title, req.Description, req.Note);
+        if (metaError is not null)
+            return (null, metaError, 400);
 
         long totalSize = 0;
         var blockedSet = new HashSet<string>(_opts.BlockedExtensions, StringComparer.OrdinalIgnoreCase);
@@ -42,6 +34,13 @@ public class TransferService(
         {
             if (file.Length <= 0)
                 return (null, $"File '{file.FileName}' is empty.", 400);
+
+            var safeName = Path.GetFileName(file.FileName ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(safeName))
+                return (null, "Attached file has an invalid filename.", 400);
+
+            if (safeName.Length > 255)
+                return (null, $"File name '{safeName}' cannot exceed 255 characters.", 400);
 
             if (file.Length > _opts.MaxSubmissionBytes - totalSize)
                 return (null, $"Total submission size exceeds the {_opts.MaxSubmissionMb} MB limit.", 400);
@@ -53,28 +52,16 @@ public class TransferService(
             totalSize += file.Length;
         }
 
-        var normalizedHandle = req.RecipientHandle.Trim().TrimStart('@').ToLowerInvariant();
-        var recipient = await db.Users.FirstOrDefaultAsync(u => u.Handle == normalizedHandle, ct);
-        if (recipient is null)
-            return (null, $"User '@{normalizedHandle}' was not found.", 404);
-
-        // Count all Pending + Approved rows (even recently expired ones still awaiting the 15-min cleanup sweep)
-        var currentUsedBytes = await db.Transfers
-            .Where(t => t.Status == TransferStatus.Pending || t.Status == TransferStatus.Approved)
-            .SumAsync(t => (long?)t.TotalSizeBytes, ct) ?? 0L;
-
-        if (currentUsedBytes + totalSize > _opts.OperationalTargetBytes)
-            return (null, "Storage capacity is currently full. Please try again later.", 507);
-
-        var sender = await db.Users.FindAsync([senderId], ct);
-        if (sender is null)
-            return (null, "Sender account not found.", 401);
+        var (sender, recipient, participantError, participantStatus) =
+            await ValidateParticipantsAndCapacityAsync(senderId, req.RecipientHandle, totalSize, ct);
+        if (participantError is not null)
+            return (null, participantError, participantStatus);
 
         var now = DateTime.UtcNow;
         var transfer = new Transfer
         {
             SenderId = senderId,
-            RecipientId = recipient.Id,
+            RecipientId = recipient!.Id,
             Title = title,
             Description = description,
             Note = note,
@@ -95,11 +82,9 @@ public class TransferService(
                 transfer.Files.Add(new TransferFile
                 {
                     TransferId = transfer.Id,
-                    OriginalFileName = Path.GetFileName(file.FileName),
+                    OriginalFileName = Path.GetFileName(file.FileName).Trim(),
                     StoredFileKey = key,
-                    ContentType = string.IsNullOrWhiteSpace(file.ContentType)
-                        ? "application/octet-stream"
-                        : file.ContentType[..Math.Min(file.ContentType.Length, 150)],
+                    ContentType = NormalizeContentType(file.ContentType),
                     FileSizeBytes = file.Length,
                     CreatedAt = now
                 });
@@ -116,9 +101,276 @@ public class TransferService(
             throw;
         }
 
-        transfer.Sender = sender;
+        transfer.Sender = sender!;
         transfer.Recipient = recipient;
         return (MapToDto(transfer), null, 201);
+    }
+
+    public async Task<(InitUploadResponse? Data, string? Error, int StatusCode)> InitUploadAsync(
+        Guid senderId, InitUploadRequest req, CancellationToken ct = default)
+    {
+        if (req.Files is null || req.Files.Count == 0)
+            return (null, "Attach at least one file.", 400);
+
+        if (req.Files.Count > _opts.MaxFilesPerSubmission)
+            return (null, $"You can attach at most {_opts.MaxFilesPerSubmission} files per drop.", 400);
+
+        var (title, description, note, metaError) = NormalizeAndValidateMetadata(req.Title, req.Description, req.Note);
+        if (metaError is not null)
+            return (null, metaError, 400);
+
+        long totalSize = 0;
+        var blockedSet = new HashSet<string>(_opts.BlockedExtensions, StringComparer.OrdinalIgnoreCase);
+        var entries = new List<UploadSessionFileEntry>(req.Files.Count);
+
+        for (var i = 0; i < req.Files.Count; i++)
+        {
+            var item = req.Files[i];
+            var safeName = Path.GetFileName(item.FileName ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(safeName))
+                return (null, "Attached file has an invalid filename.", 400);
+
+            if (safeName.Length > 255)
+                return (null, $"File name '{safeName}' cannot exceed 255 characters.", 400);
+
+            if (item.FileSizeBytes <= 0)
+                return (null, $"File '{safeName}' is empty.", 400);
+
+            if (item.FileSizeBytes > _opts.MaxSubmissionBytes - totalSize)
+                return (null, $"Total submission size exceeds the {_opts.MaxSubmissionMb} MB limit.", 400);
+
+            var ext = FileSafetyPolicy.NormalizeExtension(safeName);
+            if (!string.IsNullOrEmpty(ext) && blockedSet.Contains(ext))
+                return (null, $"File type '{ext}' is blocked for security because it can execute harmful commands.", 400);
+
+            totalSize += item.FileSizeBytes;
+            entries.Add(new UploadSessionFileEntry(
+                i,
+                safeName,
+                NormalizeContentType(item.ContentType),
+                item.FileSizeBytes));
+        }
+
+        var (_, recipient, participantError, participantStatus) =
+            await ValidateParticipantsAndCapacityAsync(senderId, req.RecipientHandle, totalSize, ct);
+        if (participantError is not null)
+            return (null, participantError, participantStatus);
+
+        var manifest = new UploadSessionManifest(
+            Guid.NewGuid(),
+            senderId,
+            recipient!.Handle,
+            title,
+            description,
+            note,
+            DateTime.UtcNow,
+            entries);
+
+        await storage.InitializeUploadSessionAsync(manifest, ct);
+        return (new InitUploadResponse(manifest.UploadId, StorageOptions.DefaultChunkSizeBytes), null, 200);
+    }
+
+    public async Task<(UploadChunkResponse? Data, string? Error, int StatusCode)> UploadChunkAsync(
+        Guid senderId,
+        Guid uploadId,
+        int fileIndex,
+        long offset,
+        Stream chunkStream,
+        long? declaredLength,
+        CancellationToken ct = default)
+    {
+        var session = await storage.GetUploadSessionAsync(uploadId, ct);
+        if (session is null)
+            return (null, "Upload session not found or expired.", 404);
+
+        if (session.SenderId != senderId)
+            return (null, "You do not have permission to upload to this session.", 403);
+
+        if (fileIndex < 0 || fileIndex >= session.Files.Count)
+            return (null, "Invalid file index for upload session.", 400);
+
+        if (declaredLength is > StorageOptions.MaxChunkBytes)
+            return (null, "Upload chunk exceeds the maximum chunk size.", 413);
+
+        var targetFile = session.Files[fileIndex];
+        var (receivedBytes, error, statusCode) = await storage.WriteUploadChunkAsync(
+            uploadId,
+            fileIndex,
+            offset,
+            chunkStream,
+            targetFile.ExpectedSizeBytes,
+            StorageOptions.MaxChunkBytes,
+            ct);
+
+        return error is not null
+            ? (null, error, statusCode)
+            : (new UploadChunkResponse(uploadId, fileIndex, receivedBytes), null, 200);
+    }
+
+    public async Task<(TransferDto? Data, string? Error, int StatusCode)> CompleteUploadAsync(
+        Guid senderId, Guid uploadId, CancellationToken ct = default)
+    {
+        var preview = await storage.GetUploadSessionAsync(uploadId, ct);
+        if (preview is not null && preview.SenderId != senderId)
+            return (null, "You do not have permission to finalize this upload.", 403);
+
+        var (session, alreadyCompleting) = await storage.TryBeginUploadCompletionAsync(uploadId, ct);
+        if (alreadyCompleting)
+            return (null, "Upload is already being finalized.", 409);
+
+        if (session is null)
+            return (null, "Upload session not found or expired.", 404);
+
+        if (session.SenderId != senderId)
+            return (null, "You do not have permission to finalize this upload.", 403);
+
+        var savedKeys = new List<string>();
+        try
+        {
+            long totalSize = 0;
+            var blockedSet = new HashSet<string>(_opts.BlockedExtensions, StringComparer.OrdinalIgnoreCase);
+
+            foreach (var entry in session.Files)
+            {
+                var stagedLength = await storage.GetStagedFileLengthAsync(uploadId, entry.FileIndex, ct);
+                if (stagedLength is null || stagedLength.Value != entry.ExpectedSizeBytes)
+                    return (null, $"File '{entry.OriginalFileName}' upload is incomplete. Please try again.", 400);
+
+                if (entry.ExpectedSizeBytes > _opts.MaxSubmissionBytes - totalSize)
+                    return (null, $"Total submission size exceeds the {_opts.MaxSubmissionMb} MB limit.", 400);
+
+                var safetyError = await FileSafetyPolicy.ValidateUploadSourceAsync(
+                    () => storage.OpenStagedFileReadAsync(uploadId, entry.FileIndex, ct),
+                    entry.OriginalFileName,
+                    entry.ContentType,
+                    entry.ExpectedSizeBytes,
+                    blockedSet,
+                    ct);
+
+                if (safetyError is not null)
+                    return (null, safetyError, 400);
+
+                totalSize += entry.ExpectedSizeBytes;
+            }
+
+            var (sender, recipient, participantError, participantStatus) =
+                await ValidateParticipantsAndCapacityAsync(senderId, session.RecipientHandle, totalSize, ct);
+            if (participantError is not null)
+                return (null, participantError, participantStatus);
+
+            var now = DateTime.UtcNow;
+            var transfer = new Transfer
+            {
+                SenderId = senderId,
+                RecipientId = recipient!.Id,
+                Title = session.Title,
+                Description = session.Description,
+                Note = session.Note,
+                TotalSizeBytes = totalSize,
+                Status = TransferStatus.Pending,
+                CreatedAt = now,
+                ExpiresAt = now.AddDays(_opts.PendingExpiryDays)
+            };
+
+            foreach (var entry in session.Files)
+            {
+                var key = await storage.CommitStagedFileAsync(
+                    uploadId, entry.FileIndex, transfer.Id, entry.OriginalFileName, ct);
+                savedKeys.Add(key);
+
+                transfer.Files.Add(new TransferFile
+                {
+                    TransferId = transfer.Id,
+                    OriginalFileName = entry.OriginalFileName,
+                    StoredFileKey = key,
+                    ContentType = entry.ContentType,
+                    FileSizeBytes = entry.ExpectedSizeBytes,
+                    CreatedAt = now
+                });
+            }
+
+            db.Transfers.Add(transfer);
+            await db.SaveChangesAsync(ct);
+
+            transfer.Sender = sender!;
+            transfer.Recipient = recipient;
+            return (MapToDto(transfer), null, 201);
+        }
+        catch
+        {
+            if (savedKeys.Count > 0)
+                await storage.DeleteFilesAsync(savedKeys, CancellationToken.None);
+            throw;
+        }
+        finally
+        {
+            await storage.DeleteUploadSessionAsync(uploadId, CancellationToken.None);
+        }
+    }
+
+    public async Task<(string? Error, int StatusCode)> CancelUploadAsync(
+        Guid senderId, Guid uploadId, CancellationToken ct = default)
+    {
+        var session = await storage.GetUploadSessionAsync(uploadId, ct);
+        if (session is null)
+            return (null, 200);
+
+        if (session.SenderId != senderId)
+            return ("You do not have permission to cancel this upload.", 403);
+
+        await storage.DeleteUploadSessionAsync(uploadId, ct);
+        return (null, 200);
+    }
+
+    private static (string? Title, string? Description, string? Note, string? Error) NormalizeAndValidateMetadata(
+        string? rawTitle, string? rawDescription, string? rawNote)
+    {
+        var title = string.IsNullOrWhiteSpace(rawTitle) ? null : rawTitle.Trim();
+        if (title is not null && title.Length > 100)
+            return (null, null, null, "Bundle title cannot exceed 100 characters.");
+
+        var description = string.IsNullOrWhiteSpace(rawDescription) ? null : rawDescription.Trim();
+        if (description is not null && description.Length > 500)
+            return (null, null, null, "Description cannot exceed 500 characters.");
+
+        var note = string.IsNullOrWhiteSpace(rawNote) ? null : rawNote.Trim();
+        if (note is not null && note.Length > 500)
+            return (null, null, null, "Note cannot exceed 500 characters.");
+
+        return (title, description, note, null);
+    }
+
+    private static string NormalizeContentType(string? contentType)
+    {
+        return string.IsNullOrWhiteSpace(contentType)
+            ? "application/octet-stream"
+            : contentType[..Math.Min(contentType.Length, 150)];
+    }
+
+    private async Task<(User? Sender, User? Recipient, string? Error, int StatusCode)> ValidateParticipantsAndCapacityAsync(
+        Guid senderId, string rawRecipientHandle, long totalSize, CancellationToken ct)
+    {
+        var normalizedHandle = rawRecipientHandle.Trim().TrimStart('@').ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(normalizedHandle))
+            return (null, null, "Enter a recipient handle.", 400);
+
+        var recipient = await db.Users.FirstOrDefaultAsync(u => u.Handle == normalizedHandle, ct);
+        if (recipient is null)
+            return (null, null, $"User '@{normalizedHandle}' was not found.", 404);
+
+        // Count all Pending + Approved rows (even recently expired ones still awaiting the 15-min cleanup sweep)
+        var currentUsedBytes = await db.Transfers
+            .Where(t => t.Status == TransferStatus.Pending || t.Status == TransferStatus.Approved)
+            .SumAsync(t => (long?)t.TotalSizeBytes, ct) ?? 0L;
+
+        if (currentUsedBytes + totalSize > _opts.OperationalTargetBytes)
+            return (null, null, "Storage capacity is currently full. Please try again later.", 507);
+
+        var sender = await db.Users.FindAsync([senderId], ct);
+        if (sender is null)
+            return (null, null, "Sender account not found.", 401);
+
+        return (sender, recipient, null, 200);
     }
 
     public async Task<List<TransferDto>> GetInboxAsync(Guid userId, CancellationToken ct = default)

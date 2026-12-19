@@ -18,9 +18,9 @@ import {
   Smartphone,
   X,
 } from 'lucide-react';
-import { api } from '../../lib/api';
+import { api, type UploadProgressInfo } from '../../lib/api';
 import { assessBundleSafety, assessFileSafety, isBlockedFile } from '../../lib/fileSafety';
-import { formatBytes, UPLOAD_LIMITS } from '../../lib/format';
+import { formatBytes, formatUploadEta, UPLOAD_LIMITS } from '../../lib/format';
 import type { TransferDto } from '../../types/api';
 import { FileIconBadge } from '../fileIcon/FileIconBadge';
 
@@ -33,6 +33,7 @@ const HANDLE_PATTERN = /^[a-z0-9_]{3,20}$/;
 
 export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const [recipientHandle, setRecipientHandle] = useState('');
   const [title, setTitle] = useState('');
@@ -40,6 +41,7 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
   const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<UploadProgressInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const previewUrls = useMemo(
@@ -55,6 +57,12 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
     };
   }, [previewUrls]);
 
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
   const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
   const usagePercent = Math.min(100, (totalBytes / UPLOAD_LIMITS.maxSubmissionBytes) * 100);
   const normalizedRecipient = recipientHandle.trim().replace(/^@+/, '').toLowerCase();
@@ -68,6 +76,7 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
   );
 
   const addFiles = (incoming: FileList | File[]) => {
+    if (submitting) return;
     setError(null);
     const next = [...files];
     const issues: string[] = [];
@@ -117,6 +126,7 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
   };
 
   const removeFile = (index: number) => {
+    if (submitting) return;
     setFiles((prev) => prev.filter((_, i) => i !== index));
     setError(null);
   };
@@ -124,20 +134,27 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setDragging(false);
+    if (submitting) return;
     if (e.dataTransfer.files.length > 0) {
       addFiles(e.dataTransfer.files);
     }
   };
 
   const handleDropzoneKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (submitting) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       fileInputRef.current?.click();
     }
   };
 
+  const handleCancelUpload = () => {
+    abortControllerRef.current?.abort();
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!normalizedRecipient) {
       setError('Enter a recipient handle.');
       return;
@@ -151,15 +168,31 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
       return;
     }
 
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setError(null);
     setSubmitting(true);
+    setUploadProgress({
+      phase: 'preparing',
+      loadedBytes: 0,
+      totalBytes,
+      percent: 0,
+      bytesPerSecond: null,
+      estimatedSecondsRemaining: null,
+    });
+
     try {
       const created = await api.transfers.create(
         normalizedRecipient,
         '',
         files,
         title,
-        description
+        description,
+        {
+          signal: controller.signal,
+          onProgress: setUploadProgress,
+        }
       );
       setRecipientHandle('');
       setTitle('');
@@ -167,9 +200,15 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
       setFiles([]);
       onSuccess(created);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Upload failed');
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setError('Upload cancelled.');
+      } else {
+        setError(err instanceof Error ? err.message : 'Upload failed');
+      }
     } finally {
+      abortControllerRef.current = null;
       setSubmitting(false);
+      setUploadProgress(null);
     }
   };
 
@@ -194,11 +233,12 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
               </label>
               <button
                 type="button"
+                disabled={submitting}
                 onClick={() => {
                   setError(null);
                   setRecipientHandle(isSelfDrop ? '' : currentHandle);
                 }}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium border transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium border transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                   isSelfDrop
                     ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                     : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-zinc-300 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
@@ -220,6 +260,7 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
                 id="drop-recipient"
                 type="text"
                 required
+                disabled={submitting}
                 autoCapitalize="none"
                 spellCheck={false}
                 value={recipientHandle}
@@ -258,6 +299,7 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
               id="drop-title"
               type="text"
               maxLength={100}
+              disabled={submitting}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Design exports"
@@ -291,6 +333,7 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
             id="drop-description"
             rows={2}
             maxLength={500}
+            disabled={submitting}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Optional context for the recipient..."
@@ -303,26 +346,32 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
       <div className="p-5 sm:p-6 space-y-4">
         <div
           role="button"
-          tabIndex={0}
+          tabIndex={submitting ? -1 : 0}
+          aria-disabled={submitting}
           aria-label="Select or drop files to upload"
           onDragOver={(e) => {
             e.preventDefault();
-            setDragging(true);
+            if (!submitting) setDragging(true);
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={handleDrop}
           onKeyDown={handleDropzoneKeyDown}
-          onClick={() => fileInputRef.current?.click()}
-          className={`group rounded-xl border border-dashed px-4 py-7 sm:py-8 text-center transition cursor-pointer ${
-            dragging
-              ? 'border-zinc-900 bg-zinc-100 dark:border-zinc-300 dark:bg-zinc-900'
-              : 'border-zinc-300 bg-zinc-50/50 hover:border-zinc-400 hover:bg-zinc-100/50 dark:border-zinc-700 dark:bg-zinc-950/60 dark:hover:border-zinc-600 dark:hover:bg-zinc-900/40'
+          onClick={() => {
+            if (!submitting) fileInputRef.current?.click();
+          }}
+          className={`group rounded-xl border border-dashed px-4 py-7 sm:py-8 text-center transition ${
+            submitting
+              ? 'border-zinc-200 bg-zinc-50/40 dark:border-zinc-800 dark:bg-zinc-950/30 opacity-60 cursor-not-allowed'
+              : dragging
+                ? 'border-zinc-900 bg-zinc-100 dark:border-zinc-300 dark:bg-zinc-900 cursor-pointer'
+                : 'border-zinc-300 bg-zinc-50/50 hover:border-zinc-400 hover:bg-zinc-100/50 dark:border-zinc-700 dark:bg-zinc-950/60 dark:hover:border-zinc-600 dark:hover:bg-zinc-900/40 cursor-pointer'
           }`}
         >
           <input
             ref={fileInputRef}
             type="file"
             multiple
+            disabled={submitting}
             className="hidden"
             onChange={(e) => {
               if (e.target.files) addFiles(e.target.files);
@@ -376,11 +425,12 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
                 </span>
                 <button
                   type="button"
+                  disabled={submitting}
                   onClick={() => {
                     setFiles([]);
                     setError(null);
                   }}
-                  className="text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 transition cursor-pointer"
+                  className="text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
                 >
                   Clear
                 </button>
@@ -431,8 +481,9 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
                     </div>
                     <button
                       type="button"
+                      disabled={submitting}
                       onClick={() => removeFile(idx)}
-                      className="text-zinc-400 hover:text-rose-600 dark:text-zinc-500 dark:hover:text-rose-400 p-1 rounded-md hover:bg-rose-500/10 transition cursor-pointer shrink-0"
+                      className="text-zinc-400 hover:text-rose-600 dark:text-zinc-500 dark:hover:text-rose-400 disabled:opacity-35 disabled:cursor-not-allowed p-1 rounded-md hover:bg-rose-500/10 transition cursor-pointer shrink-0"
                       aria-label={`Remove ${file.name}`}
                     >
                       <X className="h-3.5 w-3.5" />
@@ -451,6 +502,77 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
                 </span>
               </div>
             )}
+          </div>
+        )}
+
+        {submitting && uploadProgress && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="animate-fade-in rounded-xl border border-zinc-200/90 bg-zinc-50/90 dark:border-zinc-800 dark:bg-zinc-950/75 p-4 space-y-2.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 font-medium text-zinc-900 dark:text-zinc-100">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-700 dark:text-zinc-300 shrink-0" />
+                <span>
+                  {uploadProgress.phase === 'preparing'
+                    ? 'Preparing upload...'
+                    : uploadProgress.phase === 'finalizing'
+                      ? 'Verifying files & saving drop...'
+                      : `Uploading ${files.length} ${files.length === 1 ? 'file' : 'files'}...`}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2.5 font-mono tabular-nums">
+                <span className="text-zinc-500 dark:text-zinc-400">
+                  {uploadProgress.phase === 'finalizing'
+                    ? 'Almost done'
+                    : uploadProgress.estimatedSecondsRemaining !== null
+                      ? formatUploadEta(uploadProgress.estimatedSecondsRemaining)
+                      : 'Calculating time left...'}
+                </span>
+                <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                  {uploadProgress.percent}%
+                </span>
+              </div>
+            </div>
+
+            <div
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={uploadProgress.percent}
+              aria-label="File upload progress"
+              className="h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden"
+            >
+              <div
+                className={`h-full rounded-full transition-[width] duration-200 ease-out ${
+                  uploadProgress.phase === 'finalizing'
+                    ? 'bg-emerald-600 dark:bg-emerald-500'
+                    : 'bg-[#0A0A0E] dark:bg-zinc-100'
+                }`}
+                style={{ width: `${uploadProgress.percent}%` }}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
+                {formatBytes(uploadProgress.loadedBytes)} / {formatBytes(uploadProgress.totalBytes)}
+                {uploadProgress.bytesPerSecond && uploadProgress.bytesPerSecond > 0
+                  ? ` · ${formatBytes(uploadProgress.bytesPerSecond)}/s`
+                  : ''}
+              </span>
+
+              {uploadProgress.phase !== 'finalizing' && (
+                <button
+                  type="button"
+                  onClick={handleCancelUpload}
+                  className="font-medium text-zinc-500 hover:text-rose-600 dark:text-zinc-400 dark:hover:text-rose-400 transition cursor-pointer"
+                >
+                  Cancel upload
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -479,8 +601,11 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
             <>
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               <span>
-                Uploading {files.length} {files.length === 1 ? 'file' : 'files'} (
-                {formatBytes(totalBytes)})...
+                {uploadProgress?.phase === 'finalizing'
+                  ? 'Finalizing drop...'
+                  : uploadProgress
+                    ? `Uploading (${uploadProgress.percent}%)...`
+                    : `Uploading ${files.length} ${files.length === 1 ? 'file' : 'files'} (${formatBytes(totalBytes)})...`}
               </span>
             </>
           ) : (

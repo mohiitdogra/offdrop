@@ -46,3 +46,19 @@ export function formatCountdown(seconds: number): string {
   const secs = clamped % 60;
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
+
+export function formatUploadEta(seconds: number): string {
+  const clamped = Math.max(0, Math.ceil(seconds));
+  if (clamped <= 1) return 'About 1s left';
+  if (clamped < 60) return `${clamped}s left`;
+
+  const hours = Math.floor(clamped / 3600);
+  const minutes = Math.floor((clamped % 3600) / 60);
+  const secs = clamped % 60;
+
+  if (hours > 0) {
+    return minutes > 0 ? `${hours}h ${minutes}m left` : `${hours}h left`;
+  }
+
+  return secs > 0 ? `${minutes}m ${secs}s left` : `${minutes}m left`;
+}

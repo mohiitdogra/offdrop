@@ -56,33 +56,50 @@ public static class FileSafetyPolicy
         return Path.GetExtension(trimmed).ToLowerInvariant();
     }
 
-    public static async Task<string?> ValidateUploadFileAsync(
+    public static Task<string?> ValidateUploadFileAsync(
         IFormFile file,
+        IEnumerable<string> blockedExtensions,
+        CancellationToken ct = default)
+    {
+        return ValidateUploadSourceAsync(
+            () => Task.FromResult<Stream?>(file.OpenReadStream()),
+            file.FileName,
+            file.ContentType,
+            file.Length,
+            blockedExtensions,
+            ct);
+    }
+
+    public static async Task<string?> ValidateUploadSourceAsync(
+        Func<Task<Stream?>> openStreamAsync,
+        string fileName,
+        string? contentType,
+        long fileLength,
         IEnumerable<string> blockedExtensions,
         CancellationToken ct = default)
     {
         var blockedSet = blockedExtensions as HashSet<string>
             ?? new HashSet<string>(blockedExtensions, StringComparer.OrdinalIgnoreCase);
 
-        var ext = NormalizeExtension(file.FileName);
+        var ext = NormalizeExtension(fileName);
         if (!string.IsNullOrEmpty(ext) && blockedSet.Contains(ext))
         {
             return $"File type '{ext}' is blocked for security because it can execute harmful commands.";
         }
 
-        var magicError = await CheckExecutableMagicBytesAsync(file, ct);
+        var magicError = await CheckExecutableMagicBytesAsync(openStreamAsync, fileName, fileLength, ct);
         if (magicError is not null)
         {
             return magicError;
         }
 
         var isZipContentType =
-            string.Equals(file.ContentType, "application/zip", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(file.ContentType, "application/x-zip-compressed", StringComparison.OrdinalIgnoreCase);
+            string.Equals(contentType, "application/zip", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(contentType, "application/x-zip-compressed", StringComparison.OrdinalIgnoreCase);
 
         if (ext == ".zip" || isZipContentType)
         {
-            return ValidateZipArchive(file, blockedSet, ct);
+            return await ValidateZipArchiveAsync(openStreamAsync, fileName, blockedSet, ct);
         }
 
         return null;
@@ -120,31 +137,37 @@ public static class FileSafetyPolicy
         return anyCaution ? (true, DefaultCautionMessage) : (false, null);
     }
 
-    private static async Task<string?> CheckExecutableMagicBytesAsync(IFormFile file, CancellationToken ct)
+    private static async Task<string?> CheckExecutableMagicBytesAsync(
+        Func<Task<Stream?>> openStreamAsync,
+        string fileName,
+        long fileLength,
+        CancellationToken ct)
     {
-        if (file.Length < 4) return null;
+        if (fileLength < 4) return null;
 
-        await using var stream = file.OpenReadStream();
-        var header = new byte[(int)Math.Min(64L, file.Length)];
+        await using var stream = await openStreamAsync();
+        if (stream is null) return $"File '{fileName}' could not be read.";
+
+        var header = new byte[(int)Math.Min(64L, fileLength)];
         var read = await ReadUpToAsync(stream, header, ct);
         if (read < 4) return null;
 
         // ELF executable/shared object signature
         if (header[0] == 0x7F && header[1] == (byte)'E' && header[2] == (byte)'L' && header[3] == (byte)'F')
-            return $"'{file.FileName}' appears to be an executable binary and is blocked for security.";
+            return $"'{fileName}' appears to be an executable binary and is blocked for security.";
 
         // Windows PE header check ("MZ" + PE\0\0 at e_lfanew)
         if (read >= 64 && header[0] == (byte)'M' && header[1] == (byte)'Z')
         {
             var peOffset = BitConverter.ToInt32(header, 0x3C);
-            if (peOffset >= 64 && peOffset <= file.Length - 4 && peOffset <= 4096 && stream.CanSeek)
+            if (peOffset >= 64 && peOffset <= fileLength - 4 && peOffset <= 4096 && stream.CanSeek)
             {
                 stream.Position = peOffset;
                 var sig = new byte[4];
                 if (await ReadUpToAsync(stream, sig, ct) == 4 &&
                     sig[0] == (byte)'P' && sig[1] == (byte)'E' && sig[2] == 0 && sig[3] == 0)
                 {
-                    return $"'{file.FileName}' appears to be a Windows executable and is blocked for security.";
+                    return $"'{fileName}' appears to be a Windows executable and is blocked for security.";
                 }
             }
         }
@@ -152,14 +175,18 @@ public static class FileSafetyPolicy
         return null;
     }
 
-    private static string? ValidateZipArchive(
-        IFormFile file,
+    private static async Task<string?> ValidateZipArchiveAsync(
+        Func<Task<Stream?>> openStreamAsync,
+        string fileName,
         HashSet<string> blockedSet,
         CancellationToken ct)
     {
         try
         {
-            using var stream = file.OpenReadStream();
+            await using var stream = await openStreamAsync();
+            if (stream is null)
+                return $"'{fileName}' could not be read as a valid ZIP archive.";
+
             using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
 
             var count = 0;
@@ -167,7 +194,7 @@ public static class FileSafetyPolicy
             {
                 ct.ThrowIfCancellationRequested();
                 if (++count > MaxZipEntriesToInspect)
-                    return $"Archive '{file.FileName}' contains too many entries to verify safely.";
+                    return $"Archive '{fileName}' contains too many entries to verify safely.";
 
                 if (string.IsNullOrEmpty(entry.Name))
                     continue;
@@ -175,13 +202,13 @@ public static class FileSafetyPolicy
                 var entryExt = NormalizeExtension(entry.Name);
                 if (!string.IsNullOrEmpty(entryExt) && blockedSet.Contains(entryExt))
                 {
-                    return $"Archive '{file.FileName}' contains blocked file '{entry.FullName}' ({entryExt}).";
+                    return $"Archive '{fileName}' contains blocked file '{entry.FullName}' ({entryExt}).";
                 }
             }
         }
         catch (InvalidDataException)
         {
-            return $"'{file.FileName}' could not be read as a valid ZIP archive.";
+            return $"'{fileName}' could not be read as a valid ZIP archive.";
         }
 
         return null;

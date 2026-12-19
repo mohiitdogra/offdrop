@@ -51,29 +51,35 @@ public class ExpiredFileCleanupService(
                      && t.ExpiresAt <= now)
             .ToListAsync(ct);
 
-        if (expiredTransfers.Count == 0)
-            return;
-
-        var cleanedCount = 0;
-        foreach (var transfer in expiredTransfers)
+        if (expiredTransfers.Count > 0)
         {
-            try
+            var cleanedCount = 0;
+            foreach (var transfer in expiredTransfers)
             {
-                await storage.DeleteFilesAsync(transfer.Files.Select(f => f.StoredFileKey), ct);
-                transfer.Status = TransferStatus.Expired;
-                cleanedCount++;
+                try
+                {
+                    await storage.DeleteFilesAsync(transfer.Files.Select(f => f.StoredFileKey), ct);
+                    transfer.Status = TransferStatus.Expired;
+                    cleanedCount++;
+                }
+                catch (Exception ex)
+                {
+                    // Leave status unchanged so failed file deletions retry on the next 15-minute tick
+                    logger.LogError(ex, "Failed to delete storage files for expired transfer {TransferId}.", transfer.Id);
+                }
             }
-            catch (Exception ex)
+
+            if (cleanedCount > 0)
             {
-                // Leave status unchanged so failed file deletions retry on the next 15-minute tick
-                logger.LogError(ex, "Failed to delete storage files for expired transfer {TransferId}.", transfer.Id);
+                await db.SaveChangesAsync(ct);
+                logger.LogInformation("Expired file cleanup removed {Count} transfer(s).", cleanedCount);
             }
         }
 
-        if (cleanedCount > 0)
+        var cleanedStaging = await storage.CleanupExpiredUploadSessionsAsync(TimeSpan.FromHours(2), ct);
+        if (cleanedStaging > 0)
         {
-            await db.SaveChangesAsync(ct);
-            logger.LogInformation("Expired file cleanup removed {Count} transfer(s).", cleanedCount);
+            logger.LogInformation("Expired staging cleanup removed {Count} abandoned upload session(s).", cleanedStaging);
         }
     }
 }

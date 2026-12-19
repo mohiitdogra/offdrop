@@ -23,6 +23,49 @@ public class TransfersController(ITransferService transferService) : ControllerB
             : StatusCode(statusCode, data);
     }
 
+    [HttpPost("uploads/init")]
+    public async Task<IActionResult> InitUpload([FromBody] InitUploadRequest req, CancellationToken ct)
+    {
+        var (data, error, statusCode) = await transferService.InitUploadAsync(GetUserId(), req, ct);
+        return error is not null
+            ? StatusCode(statusCode, new { message = error })
+            : Ok(data);
+    }
+
+    [HttpPost("uploads/{uploadId:guid}/chunk")]
+    [RequestSizeLimit(16 * 1024 * 1024)]
+    public async Task<IActionResult> UploadChunk(
+        Guid uploadId,
+        [FromQuery] int fileIndex,
+        [FromQuery] long offset,
+        CancellationToken ct)
+    {
+        var (data, error, statusCode) = await transferService.UploadChunkAsync(
+            GetUserId(), uploadId, fileIndex, offset, Request.Body, Request.ContentLength, ct);
+
+        return error is not null
+            ? StatusCode(statusCode, new { message = error })
+            : Ok(data);
+    }
+
+    [HttpPost("uploads/{uploadId:guid}/complete")]
+    public async Task<IActionResult> CompleteUpload(Guid uploadId, CancellationToken ct)
+    {
+        var (data, error, statusCode) = await transferService.CompleteUploadAsync(GetUserId(), uploadId, ct);
+        return error is not null
+            ? StatusCode(statusCode, new { message = error })
+            : StatusCode(statusCode, data);
+    }
+
+    [HttpPost("uploads/{uploadId:guid}/cancel")]
+    public async Task<IActionResult> CancelUpload(Guid uploadId, CancellationToken ct)
+    {
+        var (error, statusCode) = await transferService.CancelUploadAsync(GetUserId(), uploadId, ct);
+        return error is not null
+            ? StatusCode(statusCode, new { message = error })
+            : Ok(new { message = "Upload session cancelled." });
+    }
+
     [HttpGet("inbox")]
     public async Task<IActionResult> Inbox(CancellationToken ct)
     {

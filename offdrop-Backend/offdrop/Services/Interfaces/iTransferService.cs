@@ -7,6 +7,18 @@ public interface ITransferService
     Task<(TransferDto? Data, string? Error, int StatusCode)> CreateTransferAsync(
         Guid senderId, CreateTransferRequest req, CancellationToken ct = default);
 
+    Task<(InitUploadResponse? Data, string? Error, int StatusCode)> InitUploadAsync(
+        Guid senderId, InitUploadRequest req, CancellationToken ct = default);
+
+    Task<(UploadChunkResponse? Data, string? Error, int StatusCode)> UploadChunkAsync(
+        Guid senderId, Guid uploadId, int fileIndex, long offset, Stream chunkStream, long? declaredLength, CancellationToken ct = default);
+
+    Task<(TransferDto? Data, string? Error, int StatusCode)> CompleteUploadAsync(
+        Guid senderId, Guid uploadId, CancellationToken ct = default);
+
+    Task<(string? Error, int StatusCode)> CancelUploadAsync(
+        Guid senderId, Guid uploadId, CancellationToken ct = default);
+
     Task<List<TransferDto>> GetInboxAsync(Guid userId, CancellationToken ct = default);
     Task<List<TransferDto>> GetSentAsync(Guid userId, CancellationToken ct = default);
 

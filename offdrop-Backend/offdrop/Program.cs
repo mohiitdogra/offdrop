@@ -26,6 +26,11 @@ builder.WebHost.ConfigureKestrel(options =>
     options.Limits.MaxRequestBodySize = maxRequestBytes;
 });
 
+builder.Services.Configure<IISServerOptions>(options =>
+{
+    options.MaxRequestBodySize = maxRequestBytes;
+});
+
 builder.Services.Configure<FormOptions>(options =>
 {
     options.MultipartBodyLengthLimit = maxRequestBytes;
@@ -77,8 +82,36 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-app.UseHttpsRedirection();
 app.UseCors("Frontend");
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next();
+    }
+    catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+    {
+        // Client aborted the upload/request; nothing left to write
+    }
+    catch (Exception ex) when (!context.Response.HasStarted)
+    {
+        var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("UnhandledException");
+        logger.LogError(ex, "Unhandled exception for {Method} {Path}", context.Request.Method, context.Request.Path);
+
+        // Preserve CORS headers set by UseCors above instead of clearing response headers
+        var (statusCode, message) = ex switch
+        {
+            BadHttpRequestException badReq => (badReq.StatusCode, badReq.Message),
+            InvalidDataException invalidData when invalidData.Message.Contains("length limit", StringComparison.OrdinalIgnoreCase)
+                => (StatusCodes.Status413PayloadTooLarge, "Upload exceeds the server request size limit."),
+            _ => (StatusCodes.Status500InternalServerError, "An unexpected server error occurred while processing the request.")
+        };
+
+        context.Response.StatusCode = statusCode;
+        await context.Response.WriteAsJsonAsync(new { message });
+    }
+});
+app.UseHttpsRedirection();
 
 app.UseAuthentication();
 app.UseAuthorization();
