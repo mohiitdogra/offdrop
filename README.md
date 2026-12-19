@@ -13,7 +13,7 @@ Asynchronous file transfer web application for sending file bundles directly to 
 ## 2. Core Features
 
 - **Unique `@handle` Addressing:** Send files directly to any registered user's handle with real-time availability validation during signup.
-- **Bundled File Uploads:** Send a single file or group up to **5 files** into a single drop (up to **100 MB** total per transfer) with optional bundle titles and descriptions.
+- **Bundled File Uploads:** Send a single file or group up to **5 files** into a single drop (up to **300 MB** total per transfer) with optional bundle titles and descriptions.
 - **Asynchronous Inbox & Claiming:** Recipients access pending drops on their own schedule, download individual files or bundles, and track download counts.
 - **Sender Controls:** View sent transfer statuses and cancel unclaimed pending drops at any time.
 - **Automated Expiration & Cleanup:** Background hosted worker runs every **15 minutes** to purge expired transfers and reclaim server disk space automatically.
@@ -22,7 +22,7 @@ Asynchronous file transfer web application for sending file bundles directly to 
 ## 3. Architecture & How It Works
 
 1. **Authentication:** Users register with a unique handle and credentials, receiving a signed JSON Web Token (JWT) used to authorize subsequent API requests.
-2. **Creating a Drop:** The sender enters a recipient's `@handle`, attaches up to 5 files (up to 100 MB total per transfer), and submits the multipart payload to the .NET 10 backend.
+2. **Creating a Drop:** The sender enters a recipient's `@handle`, attaches up to 5 files (up to 300 MB total per transfer), and submits the multipart payload to the .NET 10 backend.
 3. **Storage & Metadata:** The backend validates the recipient handle and file constraints, stores file metadata in PostgreSQL (Supabase), and persists the uploaded files on the server filesystem.
 4. **Claiming & Downloading:** When the recipient logs in, pending drops appear in their inbox. Once claimed or downloaded, the transfer enters a 24-hour active download window.
 5. **Background Cleanup:** A .NET `IHostedService` background job wakes every 15 minutes to delete expired unclaimed drops (older than 3 days) and expired claimed drops (older than 24 hours).
@@ -175,7 +175,7 @@ dotnet ef database update
 | Rule / Constraint | Configured Limit / Behavior |
 | :--- | :--- |
 | **Max Files per Transfer** | 5 files per drop |
-| **Max Total Bundle Size** | 100 MB per transfer submission (single file or combined) |
+| **Max Total Bundle Size** | 300 MB per transfer submission (single file or combined) |
 | **Unclaimed Expiration Window** | 3 days from creation |
 | **Post-Claim Download Window** | 24 hours after initial claim |
 | **Background Cleanup Interval** | Runs automatically every 15 minutes |
