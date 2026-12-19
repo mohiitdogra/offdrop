@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../lib/api';
+import { UPLOAD_LIMITS } from '../../lib/format';
 import type { TransferDto } from '../../types/api';
 import { BulkSelectionBar } from '../bulkSelectionBar/BulkSelectionBar';
 import { CreatorPanel } from '../creatorPanel/CreatorPanel';
@@ -355,7 +356,7 @@ export function Dashboard() {
     },
     send: {
       title: 'Send Drop',
-      subtitle: 'Images, PDFs, notes, .zip & more (up to 5 files, 50 MB max) to any @handle',
+      subtitle: `Images, PDFs, notes, .zip & more (up to ${UPLOAD_LIMITS.maxFiles} files, ${UPLOAD_LIMITS.maxSubmissionMb} MB max) to any @handle`,
     },
     sent: {
       title: 'Sent',

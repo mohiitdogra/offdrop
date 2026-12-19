@@ -1,8 +1,10 @@
 import { BLOCKED_EXTENSIONS } from './fileSafety';
 
+const MAX_SUBMISSION_MB = 100;
+
 export const UPLOAD_LIMITS = {
-  maxFileBytes: 25 * 1024 * 1024,
-  maxSubmissionBytes: 50 * 1024 * 1024,
+  maxSubmissionMb: MAX_SUBMISSION_MB,
+  maxSubmissionBytes: MAX_SUBMISSION_MB * 1024 * 1024,
   maxFiles: 5,
   blockedExtensions: BLOCKED_EXTENSIONS,
 } as const;

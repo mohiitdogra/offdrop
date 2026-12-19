@@ -91,11 +91,6 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
         continue;
       }
 
-      if (file.size > UPLOAD_LIMITS.maxFileBytes) {
-        issues.push(`'${file.name}' exceeds the 25 MB per-file limit.`);
-        continue;
-      }
-
       const { blocked, ext } = isBlockedFile(file.name);
       if (blocked) {
         issues.push(
@@ -106,7 +101,11 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
 
       const newTotal = next.reduce((sum, f) => sum + f.size, 0) + file.size;
       if (newTotal > UPLOAD_LIMITS.maxSubmissionBytes) {
-        issues.push(`Adding '${file.name}' exceeds the 50 MB total drop limit.`);
+        issues.push(
+          next.length === 0
+            ? `'${file.name}' exceeds the ${UPLOAD_LIMITS.maxSubmissionMb} MB total drop limit.`
+            : `Adding '${file.name}' exceeds the ${UPLOAD_LIMITS.maxSubmissionMb} MB total drop limit.`
+        );
         continue;
       }
 
@@ -339,7 +338,7 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
             Drop files here or <span className="underline underline-offset-2">browse</span>
           </p>
           <p className="text-xs text-zinc-500 mt-1">
-            Images, PDFs, notes, .zip archives &amp; more · Up to {UPLOAD_LIMITS.maxFiles} files · 25 MB/file · 50 MB total · Expires in 3 days
+            Images, PDFs, notes, .zip archives &amp; more · Up to {UPLOAD_LIMITS.maxFiles} files · {UPLOAD_LIMITS.maxSubmissionMb} MB total · Expires in 3 days
           </p>
           <p className="inline-flex items-center gap-1 text-[11px] text-zinc-400 dark:text-zinc-500 mt-2">
             <ShieldAlert className="h-3 w-3 shrink-0" />
@@ -373,7 +372,7 @@ export function SendDropPanel({ currentHandle, onSuccess }: SendDropPanelProps) 
 
               <div className="flex items-center gap-3">
                 <span className="font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
-                  {formatBytes(totalBytes)} / 50 MB
+                  {formatBytes(totalBytes)} / {UPLOAD_LIMITS.maxSubmissionMb} MB
                 </span>
                 <button
                   type="button"

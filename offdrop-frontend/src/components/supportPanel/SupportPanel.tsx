@@ -9,6 +9,7 @@ import {
   Trash2,
   UploadCloud,
 } from 'lucide-react';
+import { UPLOAD_LIMITS } from '../../lib/format';
 
 interface SupportPanelProps {
   userHandle?: string;
@@ -25,7 +26,7 @@ const SUPPORT_TOPICS = [
   {
     icon: UploadCloud,
     title: 'Supported & blocked formats',
-    body: 'Send images, PDFs, notes, .zip archives, documents, media & more (up to 5 files, 25 MB/file, 50 MB total). Harmful executables and scripts (.exe, .bat, .ps1, .sh, etc.) are blocked, including inside .zip files, and recipients are warned before accepting archives or unverified formats.',
+    body: `Send images, PDFs, notes, .zip archives, documents, media & more (up to ${UPLOAD_LIMITS.maxFiles} files, ${UPLOAD_LIMITS.maxSubmissionMb} MB total). Harmful executables and scripts (.exe, .bat, .ps1, .sh, etc.) are blocked, including inside .zip files, and recipients are warned before accepting archives or unverified formats.`,
   },
   {
     icon: ShieldCheck,

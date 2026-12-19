@@ -18,7 +18,7 @@ builder.Services.AddOpenApi();
 builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection(StorageOptions.SectionName));
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
 builder.Services.AddMemoryCache();
-var maxRequestBytes = (builder.Configuration.GetValue<int?>("Storage:MaxSubmissionMb") ?? 50) * 1024L * 1024L
+var maxRequestBytes = (builder.Configuration.GetValue<int?>("Storage:MaxSubmissionMb") ?? 100) * 1024L * 1024L
                       + (5L * 1024L * 1024L);
 
 builder.WebHost.ConfigureKestrel(options =>

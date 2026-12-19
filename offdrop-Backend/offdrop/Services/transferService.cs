@@ -40,11 +40,11 @@ public class TransferService(
         var blockedSet = new HashSet<string>(_opts.BlockedExtensions, StringComparer.OrdinalIgnoreCase);
         foreach (var file in req.Files)
         {
-            if (file.Length == 0)
+            if (file.Length <= 0)
                 return (null, $"File '{file.FileName}' is empty.", 400);
 
-            if (file.Length > _opts.MaxIndividualFileBytes)
-                return (null, $"'{file.FileName}' exceeds the {_opts.MaxIndividualFileMb} MB individual file limit.", 400);
+            if (file.Length > _opts.MaxSubmissionBytes - totalSize)
+                return (null, $"Total submission size exceeds the {_opts.MaxSubmissionMb} MB limit.", 400);
 
             var safetyError = await FileSafetyPolicy.ValidateUploadFileAsync(file, blockedSet, ct);
             if (safetyError is not null)
@@ -52,9 +52,6 @@ public class TransferService(
 
             totalSize += file.Length;
         }
-
-        if (totalSize > _opts.MaxSubmissionBytes)
-            return (null, $"Total submission size exceeds the {_opts.MaxSubmissionMb} MB limit.", 400);
 
         var normalizedHandle = req.RecipientHandle.Trim().TrimStart('@').ToLowerInvariant();
         var recipient = await db.Users.FirstOrDefaultAsync(u => u.Handle == normalizedHandle, ct);

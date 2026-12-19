@@ -125,7 +125,7 @@ public static class FileSafetyPolicy
         if (file.Length < 4) return null;
 
         await using var stream = file.OpenReadStream();
-        var header = new byte[Math.Min(64, (int)file.Length)];
+        var header = new byte[(int)Math.Min(64L, file.Length)];
         var read = await ReadUpToAsync(stream, header, ct);
         if (read < 4) return null;
 
